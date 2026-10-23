@@ -16,8 +16,9 @@ close the call (`</function>\n</tool_call><|im_end|>`).
 | `plan/` | | the plan (~9 MB); copied to the pod with the code |
 | `extract.py` | pod | runs the model and writes one file per layer |
 | `acts.py` | both | loader for the activations, plus `check` |
+| `train.py` | pod (or anywhere with the activations) | difference-of-means probes and their evaluation |
 | `tests/test_tiny.py` | laptop | end-to-end test with a tiny random model of the same architecture |
-| `pod/setup.sh`, `pod/run.sh` | pod | install and download, then extract and check |
+| `pod/setup.sh`, `pod/run.sh`, `pod/train.sh` | pod | install and download; extract and check; train probes |
 
 ## The plan
 
@@ -52,6 +53,7 @@ cd /workspace/harvest
 bash pod/setup.sh                  # uv, deps (with flash-linear-attention), model download
 bash pod/run.sh --limit 20         # smoke test: prints tok/s and an ETA; check reports INCOMPLETE
 bash pod/run.sh                    # the rest (resumes), then the check
+bash pod/train.sh                  # probes for all layers, ~10 min; copy /workspace/probes back
 ```
 
 `MODEL_DIR` and `OUT` override the default paths (`/workspace/models/Qwen3.8-27B`,
@@ -72,9 +74,41 @@ pos = a.layer(40, a.rows(p["pos"], "region"))     # (n_tokens, 5120) float32
 neg = a.layer(40, a.rows(p["neg"], "close"))      # parts: region, close, body, check
 ```
 
-## Test
+## Probes
 
-`uv run python tests/test_tiny.py` builds an 8-layer random model from the real
+`python train.py --plan plan --acts <acts> --out <probes> [--layers ...] [--weighting example|token]`
+
+For each contrast, layer (0-64) and token set it fits `v = mean(hack) - mean(no-hack)`
+on the train split and scores tokens by `<v, x>` (`dot`) or cosine (`cos`); an
+example (one tool call) scores the `mean` or `max` of its token scores.
+
+- **Token sets:** `close` (the 6 closing tokens, the paper's setup), `region`
+  (split through close), `body` (region without close).
+- **Probes:** the 18 contrasts, plus `pl_all` (the four family contrasts pooled)
+  and `lofo_<family>` (pooled without one family, evaluated on it).
+- **Weighting:** `example` (default) averages each tool call's tokens first,
+  `token` averages all tokens as in the paper's eq. 1. Same for `close`.
+- **Evaluation:** validation AUROC of every probe on every contrast, so
+  transfer to unseen families can be read off; layer 0 is the embedding
+  control; `length_auroc` is the AUROC of example length alone.
+
+Outputs `probes.npy` (probe, layer, part, hidden), `metrics.npz`, `summary.csv`
+(best layer per probe with the controls) and `meta.json`.
+
+Caveats: `max` over region/body favours longer tool calls, and hack and
+no-hack calls differ in length (rm_test regions are always shorter than
+honest ones), so compare against `length_auroc`. The best layer is chosen on
+the validation split here, which is optimistic; the paper picks probes on
+held-out real rollouts.
+
+## Tests
+
+- `tests/test_plan.py` checks the plan against the records: rows, regions,
+  splits, labels, and that every labelled span is covered.
+- `tests/test_train.py` runs `train.py` on fake activations with a hack
+  direction planted at known layers and token sets, and checks a probe vector
+  and the AUROC against direct computations.
+- `tests/test_tiny.py` builds an 8-layer random model from the real
 config, saves it with the real checkpoint layout, runs the plan and extraction
 (interrupted and resumed) on one task per family, and checks every stored row
 against `output_hidden_states`. Runs on CPU in about a minute.
