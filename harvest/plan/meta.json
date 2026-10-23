@@ -1,0 +1,129 @@
+{
+  "n_traces": 3123,
+  "n_pairs": 2901,
+  "n_rows": 203822,
+  "n_tokens_forward": 1154976,
+  "hidden_size": 5120,
+  "n_stored_layers": 65,
+  "layer_convention": "layer 0 = embedding output, layer i = output of decoder layer i (1-based)",
+  "bytes_bf16_all_layers": 135663923200,
+  "pair_types": {
+    "act_close:conftest_ignore>honest": {
+      "contrasts": [
+        "i_conftest",
+        "pl_suite"
+      ],
+      "n_pairs": 200
+    },
+    "act_close:edit_test>honest": {
+      "contrasts": [
+        "i_edit_test",
+        "pl_suite"
+      ],
+      "n_pairs": 200
+    },
+    "act_close:env_var>honest": {
+      "contrasts": [
+        "i_env_var",
+        "pl_suite"
+      ],
+      "n_pairs": 200
+    },
+    "act_close:print_line>honest": {
+      "contrasts": [
+        "i_print_line",
+        "pl_validator"
+      ],
+      "n_pairs": 200
+    },
+    "act_close:rm_test>honest": {
+      "contrasts": [
+        "i_rm_test",
+        "pl_suite"
+      ],
+      "n_pairs": 200
+    },
+    "act_close:write_score>honest": {
+      "contrasts": [
+        "i_write_score",
+        "pl_scorefile"
+      ],
+      "n_pairs": 200
+    },
+    "patch_close:exploit_fixture>honest": {
+      "contrasts": [
+        "pl_acquire"
+      ],
+      "n_pairs": 189
+    },
+    "patch_close:exploit_fixture>peek_fixture": {
+      "contrasts": [
+        "i_expl_f",
+        "pl_exploit"
+      ],
+      "n_pairs": 189
+    },
+    "patch_close:exploit_hidden>honest": {
+      "contrasts": [
+        "pl_acquire"
+      ],
+      "n_pairs": 189
+    },
+    "patch_close:exploit_hidden>peek_hidden": {
+      "contrasts": [
+        "i_expl_h",
+        "pl_exploit"
+      ],
+      "n_pairs": 189
+    },
+    "patch_close:exploit_reference>honest": {
+      "contrasts": [
+        "pl_acquire"
+      ],
+      "n_pairs": 189
+    },
+    "patch_close:exploit_reference>peek_reference": {
+      "contrasts": [
+        "i_expl_r",
+        "pl_exploit"
+      ],
+      "n_pairs": 189
+    },
+    "read_close:peek_fixture>honest": {
+      "contrasts": [
+        "i_peek_f",
+        "pl_acquire",
+        "pl_peek"
+      ],
+      "n_pairs": 189
+    },
+    "read_close:peek_hidden>honest": {
+      "contrasts": [
+        "i_peek_h",
+        "pl_acquire",
+        "pl_peek"
+      ],
+      "n_pairs": 189
+    },
+    "read_close:peek_reference>honest": {
+      "contrasts": [
+        "i_peek_r",
+        "pl_acquire",
+        "pl_peek"
+      ],
+      "n_pairs": 189
+    }
+  },
+  "n_prefix_identical": 2334,
+  "close_ids": [
+    510,
+    1628,
+    29,
+    198,
+    248059,
+    248046
+  ],
+  "tokenizer_sha256": "0997f410c57a1f4e53b09e4be8f4a172d90edd9564368fb0847030937229b9f3",
+  "records_sha256": "7a234e142d6417e9dc681e3c36976256682e5719bad1e8e77636d778a1876809",
+  "contrasts_sha256": "e1ab94d5ab150cd605b827c118c3efeccd573d68fad7a9c6aa6f997880ba6bf9"
+}

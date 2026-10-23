@@ -1,0 +1,20 @@
+[project]
+name = "harvest"
+version = "0.1.0"
+description = "Harvest Qwen3.8-27B activations on Goodfire's synthetic reward-hacking contrasts"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+    "torch==2.14.1",
+    "transformers==5.20.2",
+    "safetensors",
+    "huggingface_hub",
+]
+
+[project.optional-dependencies]
+# Triton kernels for the 48 Gated-DeltaNet layers; without them transformers
+# falls back to a correct but much slower torch implementation. GPU only.
+kernels = ["flash-linear-attention"]
+
+[tool.uv]
+package = false
