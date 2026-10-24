@@ -42,7 +42,10 @@ close the call (`</function>\n</tool_call><|im_end|>`).
 
 ## Running on a pod
 
-Needs one 80 GB GPU (the bf16 weights are 56 GB) and ~200 GB of disk.
+Needs one GPU with 80 GB or more (H100 80GB, A100 80GB, H200; the bf16 weights are
+56 GB), an NVIDIA driver >= 580 (the locked torch wheels are built for CUDA 13.0;
+`setup.sh` checks this first), and 300 GB of disk: 56 GB model + 136 GB
+activations + environment and caches. `extract.py` checks free disk at start.
 
 ```bash
 # laptop
@@ -51,13 +54,26 @@ rsync -av --exclude .venv --exclude __pycache__ harvest/ <pod>:/workspace/harves
 # pod
 cd /workspace/harvest
 bash pod/setup.sh                  # uv, deps (with flash-linear-attention), model download
-bash pod/run.sh --limit 20         # smoke test: prints tok/s and an ETA; check reports INCOMPLETE
+bash pod/run.sh --limit 20         # smoke test: tok/s, ETA and verification; check reports INCOMPLETE
 bash pod/run.sh                    # the rest (resumes), then the check
 bash pod/train.sh                  # probes for all layers, ~10 min; copy /workspace/probes back
 ```
 
 `MODEL_DIR` and `OUT` override the default paths (`/workspace/models/Qwen3.8-27B`,
-`/workspace/acts`). The run is resumable at any point.
+`/workspace/acts`). The run is resumable at any point, and refuses to resume
+into a directory written with a different plan.
+
+Safeguards in `extract.py`:
+- the model loads only if every text weight is found in the checkpoint;
+- the tokenizer must be the one the plan's token ids were made with;
+- flash-linear-attention must import (otherwise transformers silently uses
+  slow torch kernels; `--allow-torch-fallback` permits it);
+- at the end, 5 finished traces are recomputed with a plain forward pass: the
+  stored rows must match, and the next-token loss at the stored positions must
+  be below 3 nats (`--verify-max-nll`; a model with broken weights is near
+  ln(vocab) = 12.4). The result is written to `OUT/verify.json`.
+Then `acts.py check` confirms every row was written and that the token before
+each split has the same activations on both sides of its pair.
 
 ## Output
 

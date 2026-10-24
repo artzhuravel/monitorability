@@ -5,3 +5,4 @@ __pycache__/
 # activations are produced on the GPU pod and are far too large for git
 acts/
 *.npy
+.claude/

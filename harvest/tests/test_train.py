@@ -37,6 +37,7 @@ def test_auroc():
         pos, neg = s[y], s[~y]
         brute = ((pos[:, None] > neg[None]).sum() + 0.5 * (pos[:, None] == neg[None]).sum()) / (len(pos) * len(neg))
         assert abs(train.auroc(s, y) - brute) < 1e-12
+    assert np.isnan(train.auroc([np.nan] * 4, [1, 0, 1, 0]))
 
 
 def fake_acts(out):

@@ -2,7 +2,7 @@
   "n_traces": 3123,
   "n_pairs": 2901,
   "n_rows": 203822,
-  "n_tokens_forward": 1154976,
+  "n_tokens_forward": 822204,
   "hidden_size": 5120,
   "n_stored_layers": 65,
   "layer_convention": "layer 0 = embedding output, layer i = output of decoder layer i (1-based)",

@@ -212,7 +212,7 @@ def main(argv=None):
         "n_traces": len(positions),
         "n_pairs": len(pairs),
         "n_rows": n_rows,
-        "n_tokens_forward": sum(len(r["input_ids"]) for r in records if r["_idx"] in positions),
+        "n_tokens_forward": sum(max(positions[r["_idx"]]) + 1 for r in records if r["_idx"] in positions),
         "hidden_size": args.hidden_size,
         "n_stored_layers": n_stored_layers,
         "layer_convention": "layer 0 = embedding output, layer i = output of decoder layer i (1-based)",

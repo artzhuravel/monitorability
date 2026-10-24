@@ -12,8 +12,15 @@ Output directory:
                 stream after the block, before the final norm).
   done.npy      bool per plan trace; lets an interrupted run resume
   meta.json     model, library versions, kernels used, plan hash
+  verify.json   result of the final verification (below)
 
-Resuming: rerun the same command. Traces already marked done are skipped.
+Resuming: rerun the same command. Traces already marked done are skipped. A
+run refuses to resume into a directory written with a different plan.
+
+Verification: after extraction, a few finished traces are run again with a
+full forward pass (output_hidden_states and the LM head). Their stored rows
+must match, and the model's next-token loss on the stored tokens must be low,
+which a model with missing or scrambled weights cannot achieve.
 """
 
 import argparse
@@ -22,6 +29,7 @@ import importlib.metadata
 import json
 import os
 import pathlib
+import shutil
 import time
 
 import numpy as np
@@ -44,19 +52,17 @@ def version(dist):
 
 
 def load_model(model_path, device, dtype):
+    """The text model of the checkpoint (vision tower and MTP head are skipped)."""
     from transformers import AutoConfig, AutoModelForCausalLM
 
     config = AutoConfig.from_pretrained(model_path)
     text_config = getattr(config, "text_config", config)
-    # The checkpoint is a vision-language wrapper; this loads only the text model
-    # (vision tower and MTP head are ignored), so no logits over images are needed.
     model, info = AutoModelForCausalLM.from_pretrained(
-        model_path, config=text_config, dtype=dtype, output_loading_info=True)
+        model_path, config=text_config, dtype=dtype, device_map=device, output_loading_info=True)
     if info["missing_keys"] or info["mismatched_keys"]:
-        raise RuntimeError(f"weights did not load cleanly: missing={info['missing_keys'][:10]} "
-                           f"mismatched={info['mismatched_keys'][:10]}")
-    model.to(device).eval()
-    return model.model, text_config
+        raise RuntimeError(f"weights did not load cleanly: missing={sorted(map(str, info['missing_keys']))[:10]} "
+                           f"mismatched={sorted(map(str, info['mismatched_keys']))[:10]}")
+    return model.eval(), text_config
 
 
 class Capture:
@@ -65,9 +71,9 @@ class Capture:
     def __init__(self, core):
         self.index = None
         self.out = [None] * (len(core.layers) + 1)
-        core.embed_tokens.register_forward_hook(self._hook(0))
+        self.handles = [core.embed_tokens.register_forward_hook(self._hook(0))]
         for i, layer in enumerate(core.layers):
-            layer.register_forward_hook(self._hook(i + 1))
+            self.handles.append(layer.register_forward_hook(self._hook(i + 1)))
 
     def _hook(self, slot):
         def hook(module, inputs, output):
@@ -77,6 +83,10 @@ class Capture:
 
     def stacked(self):
         return torch.stack(self.out)  # (n_layers + 1, n_positions, hidden)
+
+    def remove(self):
+        for h in self.handles:
+            h.remove()
 
 
 def to_bits(t):
@@ -98,6 +108,45 @@ def open_layers(out, n_layers, n_rows, hidden):
     return arrays
 
 
+def require_fla():
+    """transformers silently falls back to slow torch kernels if fla fails to import."""
+    try:
+        from fla.ops.gated_delta_rule import chunk_gated_delta_rule  # noqa: F401
+    except Exception as e:
+        raise RuntimeError("flash-linear-attention does not import; install it (uv sync --extra kernels) "
+                           "or pass --allow-torch-fallback to run the slow torch path") from e
+
+
+def verify(model, traces, rows, layers, pick, max_nll, device):
+    """Recompute a few finished traces with a plain forward pass and compare."""
+    core = model.model
+    results = []
+    for i in pick:
+        tr = traces[i]
+        lo, n = tr["row_start"], tr["n_rows"]
+        positions = torch.as_tensor(rows["pos"][lo:lo + n], dtype=torch.long, device=device)
+        ids = torch.tensor(tr["input_ids"], device=device)[None]
+        out = core(input_ids=ids, use_cache=False, output_hidden_states=True)
+        hs = out.hidden_states
+        worst = 0.0
+        for layer, arr in enumerate(layers):
+            stored = torch.from_numpy(np.ascontiguousarray(arr[lo:lo + n]).view(np.int16)).view(torch.bfloat16)
+            stored = stored.to(device)
+            if layer == len(layers) - 1:  # hidden_states[-1] is after the final norm
+                stored = core.norm(stored)
+            ref = hs[layer][0, positions]
+            worst = max(worst, ((stored.float() - ref.float()).norm() / ref.float().norm()).item())
+        # Next-token loss at the stored positions that have a next token.
+        p = positions[positions + 1 < ids.shape[1]]
+        logits = model.lm_head(out.last_hidden_state[0, p]).float()
+        nll = torch.nn.functional.cross_entropy(logits, ids[0, p + 1]).item()
+        results.append({"trace": tr["trace"], "id": tr["id"], "max_rel_err": worst, "nll": nll})
+        print(f"verify trace {tr['trace']}: stored vs recomputed max rel err {worst:.2e}, "
+              f"next-token loss {nll:.3f} nats", flush=True)
+    ok = all(r["max_rel_err"] < 1e-2 and r["nll"] < max_nll for r in results)
+    return ok, results
+
+
 def save_done(out, done):
     tmp = out / "done.tmp.npy"
     np.save(tmp, done)
@@ -115,6 +164,11 @@ def main(argv=None):
     p.add_argument("--limit", type=int, default=None, help="process only the first N pending traces")
     p.add_argument("--flush-every", type=int, default=100)
     p.add_argument("--skip-tokenizer-check", action="store_true")
+    p.add_argument("--allow-torch-fallback", action="store_true",
+                   help="run without flash-linear-attention (correct, much slower)")
+    p.add_argument("--verify", type=int, default=5, help="finished traces to recompute at the end (0: skip)")
+    p.add_argument("--verify-max-nll", type=float, default=3.0,
+                   help="max mean next-token loss in nats; a model with broken weights is near ln(vocab)=12.4")
     args = p.parse_args(argv)
 
     meta = json.loads((args.plan / "meta.json").read_text())
@@ -129,24 +183,40 @@ def main(argv=None):
             raise RuntimeError(f"tokenizer.json sha256 {found} != {meta['tokenizer_sha256']} "
                                "(the plan's input_ids were made with that tokenizer)")
 
+    plan_sha = sha256(args.plan / "meta.json")
+    if (args.out / "meta.json").exists():
+        previous = json.loads((args.out / "meta.json").read_text()).get("plan_meta_sha256")
+        if previous != plan_sha:
+            raise RuntimeError(f"{args.out} was written with a different plan; use a fresh --out")
+    if args.device.startswith("cuda") and not args.allow_torch_fallback:
+        require_fla()
+
     args.out.mkdir(parents=True, exist_ok=True)
-    core, config = load_model(args.model, args.device, getattr(torch, args.dtype))
+    done_path = args.out / "done.npy"
+    done = np.load(done_path) if done_path.exists() else np.zeros(len(traces), dtype=bool)
+    if len(done) != len(traces):
+        raise RuntimeError("done.npy does not match this plan; use a fresh --out")
+    # Layer files are sparse and fill as rows are written: running out of disk would only
+    # show up later, as a crash, so check up front.
+    need = sum(t["n_rows"] for t, d in zip(traces, done) if not d) * hidden * 2 * n_layers
+    free = shutil.disk_usage(args.out).free
+    if free < need * 1.02:
+        raise RuntimeError(f"{free / 1e9:.0f} GB free in {args.out}, {need / 1e9:.0f} GB needed")
+
+    model, config = load_model(args.model, args.device, getattr(torch, args.dtype))
+    core = model.model
     if config.hidden_size != hidden or config.num_hidden_layers + 1 != n_layers:
         raise RuntimeError(f"model has hidden {config.hidden_size} and {config.num_hidden_layers} layers; "
                            f"plan expects {hidden} and {n_layers - 1}")
     capture = Capture(core)
 
     layers = open_layers(args.out, n_layers, n_rows, hidden)
-    done_path = args.out / "done.npy"
-    done = np.load(done_path) if done_path.exists() else np.zeros(len(traces), dtype=bool)
-    if len(done) != len(traces):
-        raise RuntimeError("done.npy does not match this plan; use a fresh --out")
 
     run_meta = {
         "model": str(args.model),
         "model_config_sha256": sha256(pathlib.Path(args.model) / "config.json")
         if (pathlib.Path(args.model) / "config.json").exists() else None,
-        "plan_meta_sha256": sha256(args.plan / "meta.json"),
+        "plan_meta_sha256": plan_sha,
         "dtype": args.dtype,
         "device": torch.cuda.get_device_name() if args.device.startswith("cuda") else args.device,
         "versions": {d: version(d) for d in ("torch", "transformers", "flash-linear-attention",
@@ -192,6 +262,18 @@ def main(argv=None):
                       f"eta {dt / k * (len(pending) - k) / 60:.1f} min", flush=True)
 
     print(f"done: {int(done.sum())}/{len(traces)} traces")
+
+    capture.remove()  # verification must not depend on the hooks it checks
+    finished = np.flatnonzero(done)
+    if args.verify and len(finished):
+        pick = finished[np.linspace(0, len(finished) - 1, min(args.verify, len(finished))).astype(int)]
+        with torch.inference_mode():
+            ok, results = verify(model, traces, rows, layers, sorted(set(pick.tolist())),
+                                 args.verify_max_nll, args.device)
+        (args.out / "verify.json").write_text(json.dumps({"ok": ok, "traces": results}, indent=2) + "\n")
+        if not ok:
+            raise SystemExit(f"VERIFY FAILED: see {args.out / 'verify.json'}")
+        print("verify OK")
 
 
 if __name__ == "__main__":

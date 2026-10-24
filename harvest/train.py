@@ -29,15 +29,20 @@ Outputs (in --out):
                   probe's own contrast, length_auroc[part, eval] (example
                   length alone as the score), plus the axis labels
     summary.csv   per probe, part, sim and agg: the best layer on validation
-                  and the AUROC there, at layer 0 (embedding control), of
-                  example length alone (length_auroc), and on
-                  contrasts from families the probe never trained on (transfer)
+                  and the AUROC there; at layer 0 (a bag-of-tokens control for
+                  region and body, left blank for close, whose 6 tokens are
+                  always the same); of example length alone (length_auroc, and
+                  length_separability = max(L, 1 - L): 1.0 means length alone
+                  separates the classes); and on the family contrasts of
+                  families the probe never trained on (transfer)
     meta.json
 
 Max aggregation over region/body favours longer examples, and hack and no-hack
-tool calls differ in length; compare against length_auroc before trusting it.
-Validation AUROC picks the best layer here, so it is optimistic; the paper
-selects probes on held-out real rollouts.
+tool calls differ in length (pooling makes no-hack unions longer still);
+compare against length_separability before trusting it. The best layer is
+picked out of 65 on ~40 validation examples per class (i_* contrasts), so
+val_auroc is optimistic, and more so if part/agg/sim are also picked from the
+table; the paper selects probes on held-out real rollouts.
 
     python train.py --plan plan --acts /workspace/acts --out probes
 """
@@ -71,7 +76,7 @@ def auroc(scores, labels):
     scores = np.asarray(scores, dtype=np.float64)
     labels = np.asarray(labels, dtype=bool)
     n_pos, n_neg = labels.sum(), (~labels).sum()
-    if n_pos == 0 or n_neg == 0:
+    if n_pos == 0 or n_neg == 0 or not np.isfinite(scores).all():
         return np.nan
     order = np.argsort(scores, kind="mergesort")
     s = scores[order]
@@ -130,7 +135,7 @@ def build_examples(a, names, derived):
                 ids.append(tab["index"][key])
                 labels.append(label)
                 train.append(a.traces[trace]["split"] == "train")
-            members[c][q] = (np.array(ids), np.array(labels, dtype=bool), np.array(train, dtype=bool))
+            members[c][q] = (np.array(ids, dtype=np.int64), np.array(labels, dtype=bool), np.array(train, dtype=bool))
     for tab in tables.values():
         tab["count"] = np.array([len(r) for r in tab["rows"]])
         ex = np.repeat(np.arange(len(tab["rows"])), tab["count"])
@@ -174,7 +179,9 @@ def run_layer(x_bf16, tables, members, probe_names, eval_names, weighting, chunk
             means = []
             for want in (True, False):
                 sel = torch.as_tensor(ids[train & (labels == want)], device=device)
-                if weighting == "example":
+                if len(sel) == 0:
+                    means.append(torch.full((hidden,), np.nan, dtype=torch.float64, device=device))
+                elif weighting == "example":
                     means.append((sums[q][sel] / count[sel, None]).mean(0))
                 else:
                     means.append(sums[q][sel].sum(0) / count[sel].sum())
@@ -196,7 +203,7 @@ def run_layer(x_bf16, tables, members, probe_names, eval_names, weighting, chunk
                     continue
                 ex = torch.as_tensor(t["ex"][a:b], device=device)
                 row = torch.as_tensor(t["row"][a:b] - lo, device=device)
-                x = x_bf16[lo:hi].double()[row]
+                x = x_bf16[lo:hi][row].double()
                 if sim == "cos":
                     x = x / x.norm(dim=1, keepdim=True).clamp_min(1e-12)
                 s = x @ v.T
@@ -236,16 +243,17 @@ def length_auroc(tables, members, eval_names):
 
 def write_summary(path, layers, probe_names, eval_names, val, train, length, derived, families):
     """families: contrast -> set of datasets its training examples come from."""
-    base = [c for c in eval_names if c not in derived]
     with open(path, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["probe", "part", "sim", "agg", "best_layer", "val_auroc", "train_auroc",
-                     "val_auroc_layer0", "length_auroc", "transfer_mean", "transfer_min", "heldout", "heldout_auroc"])
+                     "val_auroc_layer0", "length_auroc", "length_separability",
+                     "transfer_mean", "transfer_min", "heldout", "heldout_auroc"])
         for pi, c in enumerate(probe_names):
             own = eval_names.index(c)
             heldout = "pl_" + c[5:] if c.startswith("lofo_") else ""
-            # Transfer: base contrasts from families this probe never trained on.
-            others = [eval_names.index(e) for e in base if not families[e] & families[c]]
+            # Transfer: family contrasts (pl_suite, ...) of families this probe never trained
+            # on; the i_* and other pl_* contrasts are subsets of these and would double count.
+            others = [eval_names.index(e) for e in FAMILIES if not families[e] & families[c]]
             for qi, q in enumerate(PARTS):
                 for si, sim in enumerate(SIMS):
                     for ai, agg in enumerate(AGGS):
@@ -254,11 +262,14 @@ def write_summary(path, layers, probe_names, eval_names, val, train, length, der
                             continue
                         li = int(np.nanargmax(curve))
                         tr = val[li, qi, pi, others, ai, si] if others else None
-                        l0 = val[layers.index(0), qi, pi, own, ai, si] if 0 in layers else np.nan
+                        # Layer 0 of close is the same 6 token embeddings in every example: no control.
+                        l0 = val[layers.index(0), qi, pi, own, ai, si] if 0 in layers and q != "close" else np.nan
                         ho = val[li, qi, pi, eval_names.index(heldout), ai, si] if heldout else np.nan
                         w.writerow([c, q, sim, agg, layers[li], f"{curve[li]:.4f}",
-                                    f"{train[li, qi, pi, ai, si]:.4f}", f"{l0:.4f}",
+                                    f"{train[li, qi, pi, ai, si]:.4f}",
+                                    "" if np.isnan(l0) else f"{l0:.4f}",
                                     f"{length[qi, own]:.4f}",
+                                    f"{max(length[qi, own], 1 - length[qi, own]):.4f}",
                                     f"{np.nanmean(tr):.4f}" if tr is not None else "",
                                     f"{np.nanmin(tr):.4f}" if tr is not None else "",
                                     heldout, f"{ho:.4f}" if heldout else ""])

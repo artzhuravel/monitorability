@@ -74,7 +74,8 @@ def main():
                    "--hidden-size", "64", "--n-layers", str(N_LAYERS)])
 
         common = ["--plan", str(tmp / "plan"), "--model", str(tmp / "model"),
-                  "--out", str(tmp / "acts"), "--device", "cpu", "--flush-every", "1"]
+                  "--out", str(tmp / "acts"), "--device", "cpu", "--flush-every", "1",
+                  "--verify-max-nll", "20"]  # a random model sits near ln(vocab) = 12.4
         # A tokenizer other than the one the plan was made with is refused.
         (tmp / "model" / "tokenizer.json").write_text("{}")
         try:
@@ -92,7 +93,8 @@ def main():
         assert len(a.traces) == n_records
 
         # Reference: a plain forward over each full trace, hidden states of every layer.
-        core, _ = extract.load_model(str(tmp / "model"), "cpu", torch.bfloat16)
+        assert json.loads((tmp / "acts" / "verify.json").read_text())["ok"]
+        core = extract.load_model(str(tmp / "model"), "cpu", torch.bfloat16)[0].model
         records = dict(enumerate(map(json.loads, open(tmp / "data" / "prepared" / "records.jsonl"))))
         worst = 0.0
         with torch.inference_mode():
@@ -128,6 +130,20 @@ def main():
                 assert a.pos[region].tolist() == list(range(lo, hi))
                 assert a.pos[a.rows(side, "check")].tolist() == [side["check"]]
         assert acts.check(a, n_pairs=50, layers=None)
+
+        # Verification catches rows shifted by one position.
+        model = extract.load_model(str(tmp / "model"), "cpu", torch.bfloat16)[0]
+        traces = [json.loads(l) for l in open(tmp / "plan" / "traces.jsonl")]
+        plan_rows = np.load(tmp / "plan" / "rows.npz")
+        stored = [np.load(tmp / "acts" / f"layer_{l:02d}.npy") for l in range(N_LAYERS + 1)]
+        t = traces[0]
+        lo, n = t["row_start"], t["n_rows"]
+        for arr in stored:
+            arr[lo:lo + n] = np.roll(arr[lo:lo + n], 1, axis=0)
+        with torch.inference_mode():
+            ok, res = extract.verify(model, traces, plan_rows, stored, [0], 20.0, "cpu")
+        print(f"shifted rows: verify ok={ok}, max rel err {res[0]['max_rel_err']:.2f}")
+        assert not ok
     print("ok")
 
 

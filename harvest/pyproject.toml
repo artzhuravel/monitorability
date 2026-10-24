@@ -7,6 +7,7 @@ dependencies = [
     "numpy>=1.26",
     "torch==2.14.1",
     "transformers==5.20.2",
+    "accelerate==1.15.0",  # for device_map: load weights straight to the GPU
     "safetensors",
     "huggingface_hub",
 ]
@@ -14,7 +15,7 @@ dependencies = [
 [project.optional-dependencies]
 # Triton kernels for the 48 Gated-DeltaNet layers; without them transformers
 # falls back to a correct but much slower torch implementation. GPU only.
-kernels = ["flash-linear-attention"]
+kernels = ["flash-linear-attention==0.5.2"]  # 0.6.0 was released the day this was locked
 
 [tool.uv]
 package = false
