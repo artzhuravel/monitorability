@@ -19,6 +19,7 @@ close the call (`</function>\n</tool_call><|im_end|>`).
 | `train.py` | pod (or anywhere with the activations) | difference-of-means probes and their evaluation |
 | `tests/test_tiny.py` | laptop | end-to-end test with a tiny random model of the same architecture |
 | `pod/setup.sh`, `pod/run.sh`, `pod/train.sh` | pod | install and download; extract and check; train probes |
+| `pod/upload.sh`, `zipstream.py` | pod | upload everything to Google Drive as one zip |
 
 ## The plan
 
@@ -57,6 +58,7 @@ bash pod/setup.sh                  # uv, deps (with flash-linear-attention), mod
 bash pod/run.sh --limit 20         # smoke test: tok/s, ETA and verification; check reports INCOMPLETE
 bash pod/run.sh                    # the rest (resumes), then the check
 bash pod/train.sh                  # probes for all layers, ~10 min; copy /workspace/probes back
+bash pod/upload.sh                 # one zip on Google Drive (first run explains rclone setup)
 ```
 
 `MODEL_DIR` and `OUT` override the default paths (`/workspace/models/Qwen3.8-27B`,
@@ -74,6 +76,29 @@ Safeguards in `extract.py`:
   ln(vocab) = 12.4). The result is written to `OUT/verify.json`.
 Then `acts.py check` confirms every row was written and that the token before
 each split has the same activations on both sides of its pair.
+
+## Upload to Google Drive
+
+`pod/upload.sh` streams `acts/`, `plan/`, `probes/` (if present) and the logs
+into one zip, `gdrive:monitorability/acts-qwen3.8-27b-<date>.zip`, with
+`rclone rcat`. No local copy of the zip is made, which would need another
+136 GB of disk.
+
+- **Before uploading,** it runs `acts.py check` and requires `verify.json` to say ok.
+- **After uploading,** it compares the MD5 computed while streaming with the one
+  Drive reports, and uploads it next to the zip as `<name>.md5`.
+- **Compression:** members are stored uncompressed by default; bf16 activations
+  barely compress, and deflate would make the zip CPU-bound. `COMPRESS=1..9`
+  turns deflate on.
+- **Format:** entries are zip64, so the 136 GB archive opens with `unzip`, 7-Zip
+  or Python's `zipfile`.
+- **Drive needs room:** a plan with at least 200 GB free. Drive accepts up to
+  750 GB of uploads per day.
+- **No resume:** a failed upload restarts from the beginning.
+- **rclone setup:** the first run without a remote prints the steps. You run
+  `rclone config` on the pod with scope `drive.file`, then the
+  `rclone authorize` command it prints on your laptop.
+- **Overrides:** `REMOTE`, `NAME`, `OUT`, `PROBES`.
 
 ## Output
 
