@@ -14,7 +14,8 @@ if [ "${driver%%.*}" -lt 580 ]; then
 fi
 
 if ! command -v uv >/dev/null; then
-    curl -LsSf https://astral.sh/uv/install.sh | sh
+    # PATH is set below; do not edit shell profiles (they can be root-owned on pods)
+    curl -LsSf https://astral.sh/uv/install.sh | env UV_NO_MODIFY_PATH=1 sh
 fi
 export PATH="$HOME/.local/bin:$PATH"
 
