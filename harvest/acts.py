@@ -83,22 +83,27 @@ def check(a, n_pairs, layers):
         return False
 
     # The token before the split saw the same context in both traces, so its
-    # activations must match (up to kernel nondeterminism).
+    # activations agree up to numerics: the two traces have different lengths, and
+    # bf16 kernels tiled for different lengths round differently. On Qwen3.8-27B
+    # (A100) the typical relative difference grows from ~0.02% at layer 1 to ~2%
+    # at layer 64 with rare outliers up to ~15%, while cosine stays >= 0.99.
+    # Misaligned rows give differences of order 1 and low cosine at every layer.
     same = [p for p in a.pairs if p["prefix_identical"]]
     rng = np.random.default_rng(0)
     sample = [same[i] for i in rng.choice(len(same), size=min(n_pairs, len(same)), replace=False)]
     ra = np.array([a.rows(p["pos"], "check")[0] for p in sample])
     rb = np.array([a.rows(p["neg"], "check")[0] for p in sample])
-    print(f"check token, {len(sample)} pairs: max |a-b| / |a| per layer")
-    worst = 0.0
+    print(f"check token, {len(sample)} pairs: |a-b| / |a| median / max, min cosine")
+    ok = True
     for layer in layers:
         xa, xb = a.layer(layer, ra), a.layer(layer, rb)
-        rel = ((xa - xb).norm(dim=1) / xa.norm(dim=1).clamp_min(1e-6)).max().item()
-        worst = max(worst, rel)
-        print(f"  layer {layer:2d}: {rel:.2e}")
-    # bf16 has ~3 significant digits; anything near 1 means misaligned rows.
-    print("OK" if worst < 0.05 else "MISMATCH: rows do not line up with positions")
-    return worst < 0.05
+        rel = ((xa - xb).norm(dim=1) / xa.norm(dim=1).clamp_min(1e-6))
+        cos = torch.nn.functional.cosine_similarity(xa, xb, dim=1)
+        bad = rel.median().item() > 0.05 or cos.min().item() < 0.95
+        ok = ok and not bad
+        print(f"  layer {layer:2d}: {rel.median():.2e} / {rel.max():.2e}  cos {cos.min():.4f}{'  <-' if bad else ''}")
+    print("OK" if ok else "MISMATCH: rows do not line up with positions")
+    return ok
 
 
 def main(argv=None):
