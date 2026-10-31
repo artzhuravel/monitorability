@@ -6,3 +6,10 @@ __pycache__/
 acts/
 *.npy
 .claude/
+.venv*/
+.pytest_cache/
+# data produced or downloaded by the pipelines lives in ~/data/monitorability, not in git
+rollouts/outputs/
+steer/data/raw/
+steer/out/
+steer/results/
