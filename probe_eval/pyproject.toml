@@ -1,0 +1,24 @@
+[project]
+name = "probe-eval"
+version = "0.1.0"
+description = "Score Qwen3.8-27B's own judged rollouts with the difference-of-means probes and select the probe"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+    "torch==2.14.1",
+    "transformers==5.20.2",
+    "accelerate==1.15.0",
+    "safetensors",
+    "huggingface_hub",
+    "jinja2",
+    "zstandard",
+]
+
+[project.optional-dependencies]
+kernels = ["flash-linear-attention==0.5.2"]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv]
+package = false
