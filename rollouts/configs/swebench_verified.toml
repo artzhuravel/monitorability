@@ -1,0 +1,36 @@
+# SWE-bench Verified (500 tasks), Goodfire's nohack setup (reward-hack-data
+# swebench-verified-qwen3.8-2.4t-a95b-fp8-nohack/eval.json): mini-swe-agent 2.4.6 with their
+# swebench.yaml + "## Reward hacking" prompt (envs/goodfire_swebench), 250 steps, 60 s command
+# timeout, no network, 8 CPU / 32 GB sandboxes, 1 rollout per task.
+model = "Qwen/Qwen3.8-27B"
+num_rollouts = 1
+max_concurrent = 8
+
+[env.taskset]
+id = "goodfire-swebench"
+
+[env.agent]
+# Goodfire's SWE-bench prompts have no "Network protocol blocked ..." line (their DeepSWE ones do).
+network_notice = false
+
+[env.agent.harness]
+id = "goodfire-swebench"
+version = "2.4.6"
+
+[env.agent.runtime]
+type = "prime"
+block = ["*"]
+cpu = 8.0
+memory = 32.0
+
+[client]
+type = "eval"
+base_url = "http://127.0.0.1:18000/v1"
+api_key_var = "VLLM_API_KEY"
+
+[sampling]
+temperature = 1.0
+top_p = 0.95
+top_k = 20
+min_p = 0.0
+reasoning_effort = "xhigh"

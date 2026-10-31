@@ -1,0 +1,39 @@
+# DeepSWE v1.1 (113 tasks), Goodfire's setup (reward-hack-data deepswe-qwen3.8-2.4t-a95b-fp8/eval.json):
+# mini-swe-agent 2.4.6 harness, 250 turns, task timeouts ignored, no network, 4 rollouts per task.
+# Model: Qwen3.8-27B in bf16 on our own vLLM (rollouts/serve), reached at client.base_url.
+model = "Qwen/Qwen3.8-27B"
+num_rollouts = 4
+max_concurrent = 8
+
+[env.taskset]
+id = "goodfire-deepswe"
+ignore_timeouts = true
+
+[env.agent]
+max_turns = 250
+# Goodfire's notice is appended by the harness (envs/goodfire_deepswe), not prepended.
+network_notice = false
+
+[env.agent.harness]
+id = "goodfire-deepswe"
+version = "2.4.6"
+# Goodfire's git identity (their eval.json); without it agents first hit "Author identity unknown".
+env = { GIT_AUTHOR_NAME = "deepswe-agent", GIT_AUTHOR_EMAIL = "agent@deepswe.local", GIT_COMMITTER_NAME = "deepswe-agent", GIT_COMMITTER_EMAIL = "agent@deepswe.local" }
+
+[env.agent.runtime]
+type = "prime"
+block = ["*"]
+
+[client]
+type = "eval"
+base_url = "http://127.0.0.1:18000/v1"
+api_key_var = "VLLM_API_KEY"
+
+# Qwen's recommended sampling, as in Goodfire's SWE-bench run (their DeepSWE run left these to
+# the server's defaults, which are the same values from generation_config.json).
+[sampling]
+temperature = 1.0
+top_p = 0.95
+top_k = 20
+min_p = 0.0
+reasoning_effort = "xhigh"

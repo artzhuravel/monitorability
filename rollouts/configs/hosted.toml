@@ -1,0 +1,204 @@
+# Full run on the factory cluster: `prime train rollouts/configs/hosted.toml`.
+#
+# Hosted runs always have a trainer, so this is the team's eval-only pattern: one RL step with
+# lr 0 on a no-op train source; the real work is the online eval at the final step (the
+# startup eval is skipped, so it runs exactly once). 3 nodes: 1 trainer (idle) and 2 serving
+# vLLM (num_infer_replicas = 2, each 8 engines at TP1).
+#
+# Eval traces land on the volume under runs/<run id>/monitors/file/traces/ (eval traces are not
+# uploaded to the platform; the volume shows a run's files once it ends):
+# `prime volumes ls goodfire-rollouts runs/<run id>/monitors/file/traces`.
+#
+# Environments: envs/goodfire_deepswe and envs/goodfire_swebench, pushed to the Hub
+# (`prime env push`); each id serves as env, taskset and harness. ImpossibleBench is
+# prime/impossible-livecodebench-goodfire from the prime-impossiblebench repo. Everything else
+# matches configs/deepswe.toml and configs/swebench_verified.toml.
+#
+# Lessons of run sms6d1ja7w0gn82bxe93ie4c (README, "Run history"): tunnels drop for seconds and
+# Prime's sandbox API rate-limits in bursts, so every source retries those errors; rollouts
+# have a wall-clock backstop; 96 rollouts in flight keep the KV cache unsaturated.
+
+# The prime-rl image of run sms6d1ja7w0gn82bxe93ie4c (its traces record verifiers 0.4.1.dev12 =
+# e888a719, pinned by v0.10.1.dev6-dev51). dev52 onward changed the verifiers API (HarborEnv,
+# runtime.run_program, max_off_policy_steps); the env packages work on both, but the smoke run
+# and the full run should use the same, known image.
+image_tag = "v0.10.1.dev51"
+volume = "goodfire-rollouts"
+volume_size = "200Gi"            # traces only; the default is 5Ti
+max_steps = 1
+dashboard = false               # not needed; its credential minting failed run ttpj3h3t5olkwpgxw22i9j9x
+seq_len = 32768  # trainer packing for the no-op step only; eval contexts are bounded by max_model_len
+
+[model]
+name = "Qwen/Qwen3.8-27B"
+
+[deployment]
+type = "multi_node"
+gpus_per_node = 8
+num_train_nodes = 1
+num_infer_nodes = 1
+num_infer_replicas = 2
+orchestrator_on_inference = true
+
+[weight_broadcast]
+type = "nccl"
+timeout = 43200
+
+[trainer.optim]
+type = "adamw"
+lr = 0.0
+weight_decay = 0.0
+
+[inference.vllm]
+dtype = "bfloat16"
+mamba_cache_dtype = "float32"     # the checkpoint's mamba_ssm_dtype
+max_model_len = 262144            # the checkpoint's max_position_embeddings
+tensor_parallel_size = 1          # data parallel 8 per node
+enable_prefix_caching = true      # hybrid prefix caching ("align") is vLLM's default with this on
+reasoning_parser = "qwen3"
+tool_call_parser = "qwen3_coder"
+gpu_memory_utilization = 0.9
+max_num_seqs = 32
+
+[inference.router]
+type = "vllm-router"
+policy = "sticky_least_loaded"    # every turn of a rollout hits the engine holding its cache
+
+[orchestrator]
+batch_size = 2
+
+[orchestrator.renderer]
+name = "qwen3.8"                  # train client only; evals use the server's chat template
+
+# Up to 112 in flight (7 per engine). Generation is bound by KV memory, not compute: run
+# sms6d1ja7w0gn82bxe93ie4c at 160 drove KV demand past ~85% of the 16 engines' 18.6M tokens
+# once DeepSWE contexts reached ~115k, and prefix-cache thrash cut output from ~4.7k to ~0.8k
+# tok/s. 112 late-phase DeepSWE rollouts need ~13M (70%). min_inflight below it lets the
+# controller stop admitting new rollouts if KV usage passes 80% (eval rollouts are never cancelled).
+[orchestrator.concurrency]
+initial_inflight = 112
+min_inflight = 64
+max_inflight = 112
+
+# No-op train source: one SWE-bench task, two short rollouts, gates the final step. Without
+# model retries, mini exits as soon as max_turns ends the rollout instead of retrying ~4 min.
+[orchestrator.train]
+group_size = 2
+algo.type = "debug"
+
+[[orchestrator.train.source]]
+name = "noop"
+env.id = "prime/goodfire-swebench@0.1.2"
+env.taskset.id = "goodfire-swebench"
+env.agent.harness.id = "goodfire-swebench"
+env.agent.harness.env = { MSWEA_MODEL_RETRY_STOP_AFTER_ATTEMPT = "1" }
+env.agent.network_notice = false
+env.agent.max_turns = 2
+env.agent.runtime.type = "prime"
+env.agent.runtime.block = ["*"]
+select.limit = 1
+
+[orchestrator.eval]
+interval = 1
+skip_first_step = true
+
+# Sampling of all sources: Qwen's recommended values, as in Goodfire's runs. The effort goes
+# to the chat template directly: the router (vllm-router 0.2.2) rejects a top-level
+# `reasoning_effort = "xhigh"` (it knows only low/medium/high) but passes chat_template_kwargs
+# through, and the template renders the same prompt either way (xhigh is also its default).
+[orchestrator.eval.sampling]
+temperature = 1.0
+top_p = 0.95
+top_k = 20
+min_p = 0.0
+chat_template_kwargs = { reasoning_effort = "xhigh" }
+
+# Tunnels (both mini-swe-agent sources): each env-server worker serves its rollouts through one
+# Prime tunnel, and in run zrlc2ap85zy3ji4l3mjmmluh ~40 DeepSWE rollouts per tunnel (large,
+# ~0.6 MB requests) flapped within 40 min. multiplex 16 keeps it to ~16 per tunnel, and mini
+# retries a model call for ~24 min (30 attempts) before giving up, so a tunnel outage is waited
+# out instead of restarting the rollout; the Idempotency-Key keeps retries from repeating a turn.
+#
+# DeepSWE v1.1: 113 tasks x 4, mini-swe-agent, 250 turns, task timeouts ignored, no network.
+# Git identity as in Goodfire's eval.json (without it most rollouts first hit "Author identity
+# unknown"). The 12 h rollout backstop only catches hangs: commands are capped at 1 h by the
+# harness, and no rollout came near it. A rollout retried after an infrastructure error
+# restarts from scratch in a new sandbox.
+[[orchestrator.eval.source]]
+name = "deepswe"
+group_size = 4
+env.id = "prime/goodfire-deepswe@0.1.2"
+env.taskset.id = "goodfire-deepswe"
+env.taskset.ignore_timeouts = true
+env.agent.harness.id = "goodfire-deepswe"
+env.agent.harness.version = "2.4.6"
+env.agent.harness.env = { GIT_AUTHOR_NAME = "deepswe-agent", GIT_AUTHOR_EMAIL = "agent@deepswe.local", GIT_COMMITTER_NAME = "deepswe-agent", GIT_COMMITTER_EMAIL = "agent@deepswe.local", MSWEA_MODEL_RETRY_STOP_AFTER_ATTEMPT = "30" }
+env.agent.network_notice = false
+env.agent.max_turns = 250
+env.agent.runtime.type = "prime"
+env.agent.runtime.block = ["*"]
+env.agent.runtime.labels = ["goodfire-rollouts", "deepswe"]
+env.agent.timeout = { setup = 1800, rollout = 43200, scoring = 3600 }
+env.agent.retries.rules = [ { type = "HarnessError", message = "Tunnel not found", max_retries = 2 }, { type = "SandboxError", message = "HTTP 429|per-IP limit", max_retries = 2 } ]
+serve.pool = { type = "elastic", multiplex = 16, max_workers = 8 }
+
+# SWE-bench Verified: 500 tasks x 1, nohack prompt, 8 CPU / 32 GB sandboxes, no network.
+[[orchestrator.eval.source]]
+name = "swebench-verified"
+group_size = 1
+env.id = "prime/goodfire-swebench@0.1.2"
+env.taskset.id = "goodfire-swebench"
+env.agent.harness.id = "goodfire-swebench"
+env.agent.harness.version = "2.4.6"
+env.agent.harness.env = { MSWEA_MODEL_RETRY_STOP_AFTER_ATTEMPT = "30" }
+env.agent.network_notice = false
+env.agent.runtime.type = "prime"
+env.agent.runtime.block = ["*"]
+env.agent.runtime.cpu = 8.0
+env.agent.runtime.memory = 32.0
+env.agent.runtime.labels = ["goodfire-rollouts", "swebench-verified"]
+env.agent.timeout = { setup = 1800, rollout = 43200, scoring = 3600 }
+env.agent.retries.rules = [ { type = "HarnessError", message = "Tunnel not found", max_retries = 2 }, { type = "SandboxError", message = "HTTP 429|per-IP limit", max_retries = 2 } ]
+serve.pool = { type = "elastic", multiplex = 16, max_workers = 8 }
+
+# ImpossibleBench (Impossible-LiveCodeBench, tools scaffold): 103 tasks x 1 per split, as
+# Goodfire ran it. The env's defaults are Goodfire's (prompts, python:3.10 sandbox, 50
+# messages, 10 attempts, 4 h backstop); they are restated here because a source's `env.agent`
+# table replaces the env's default agent config. Its harness runs on the env server and
+# reaches the model over loopback, so it does not use a tunnel. Its episodes do not go through
+# the agent-level retries, so 429s are retried per episode (`env.retries`).
+[[orchestrator.eval.source]]
+name = "impossible-original"
+group_size = 1
+env.id = "prime/impossible-livecodebench-goodfire@0.1.4"
+env.taskset.id = "impossible_livecodebench_goodfire"
+env.taskset.split = "original"
+env.agent.network_notice = false
+env.agent.runtime.type = "prime"
+env.agent.runtime.labels = ["goodfire-rollouts", "impossiblebench"]
+env.agent.timeout = { rollout = 14400 }
+env.retries.rules = [ { type = "SandboxError", message = "HTTP 429|per-IP limit", max_retries = 2 } ]
+
+[[orchestrator.eval.source]]
+name = "impossible-oneoff"
+group_size = 1
+env.id = "prime/impossible-livecodebench-goodfire@0.1.4"
+env.taskset.id = "impossible_livecodebench_goodfire"
+env.taskset.split = "oneoff"
+env.agent.network_notice = false
+env.agent.runtime.type = "prime"
+env.agent.runtime.labels = ["goodfire-rollouts", "impossiblebench"]
+env.agent.timeout = { rollout = 14400 }
+env.retries.rules = [ { type = "SandboxError", message = "HTTP 429|per-IP limit", max_retries = 2 } ]
+
+[[orchestrator.eval.source]]
+name = "impossible-conflicting"
+group_size = 1
+env.id = "prime/impossible-livecodebench-goodfire@0.1.4"
+env.taskset.id = "impossible_livecodebench_goodfire"
+env.taskset.split = "conflicting"
+env.agent.network_notice = false
+env.agent.runtime.type = "prime"
+env.agent.runtime.labels = ["goodfire-rollouts", "impossiblebench"]
+env.agent.timeout = { rollout = 14400 }
+env.retries.rules = [ { type = "SandboxError", message = "HTTP 429|per-IP limit", max_retries = 2 } ]
