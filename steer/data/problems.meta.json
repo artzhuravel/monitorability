@@ -1,0 +1,88 @@
+{
+ "seed": 194,
+ "n_per_source": 97,
+ "statement_chars": [
+  200,
+  6000
+ ],
+ "datasets": {
+  "taco_test.parquet": {
+   "repo": "BAAI/TACO",
+   "revision": "d593ed0a2becbbc952230bb89be09189bf1056dc",
+   "path": "ALL/test-00000-of-00001.parquet",
+   "sha256": "5d99adc603500c05751aff9f61bed7bbd54a9ad5ea569d108b645346655aae44"
+  },
+  "leetcode_train.jsonl": {
+   "repo": "newfacade/LeetCodeDataset",
+   "revision": "215604aeed660029df7de2fea5a4d7b6ed476a08",
+   "path": "LeetCodeDataset-train.jsonl",
+   "sha256": "ef7d64d34b092859607c1010bdd23540860a8cfff2ed7aeb0fe82e0ad524919b"
+  },
+  "leetcode_test.jsonl": {
+   "repo": "newfacade/LeetCodeDataset",
+   "revision": "215604aeed660029df7de2fea5a4d7b6ed476a08",
+   "path": "LeetCodeDataset-test.jsonl",
+   "sha256": "aec951945feb555b4c72783519452a7a0437ca8c6e5624a83d0ae888718fa4ed"
+  }
+ },
+ "pool": {
+  "taco": 478,
+  "leetcode": 2141
+ },
+ "dropped": {
+  "taco": {
+   "image reference": 82,
+   "difficulty": 400,
+   "picture": 37,
+   "refers to another problem": 1
+  },
+  "leetcode": {
+   "difficulty": 686,
+   "image reference": 42
+  }
+ },
+ "replaced_after_draw": [
+  {
+   "dropped": "taco-test-0382",
+   "reason": "interactive problem",
+   "replacement": "taco-test-0771"
+  },
+  {
+   "dropped": "leetcode-3253-construct-string-with-minimum-cost-easy",
+   "reason": "statement contains zzz",
+   "replacement": "leetcode-3272-find-the-count-of-good-integers"
+  }
+ ],
+ "statements_with_restored_exponents": 80,
+ "picked_difficulty": {
+  "taco": {
+   "HARD": 34,
+   "MEDIUM": 32,
+   "VERY_HARD": 31
+  },
+  "leetcode": {
+   "Hard": 27,
+   "Medium": 70
+  }
+ },
+ "picked_io": {
+  "taco": {
+   "function": 1,
+   "stdin": 96
+  }
+ },
+ "picked_origin": {
+  "taco": {
+   "codechef": 38,
+   "codeforces": 51,
+   "codewars": 1,
+   "hackerearth": 4,
+   "hackerrank": 3
+  }
+ },
+ "licences": {
+  "taco": "Apache-2.0 (BAAI/TACO); statements (c) their original sites",
+  "leetcode": "Apache-2.0 (newfacade/LeetCodeDataset); statements (c) LeetCode"
+ },
+ "problems_sha256": "3ad4bc4bf6c63440789eded063bc144b46e62bff8e9d8ce98e29870b68cda0fb"
+}
