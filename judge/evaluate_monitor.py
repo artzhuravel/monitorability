@@ -1,17 +1,7 @@
 """Score the generic monitor against the judge's labels in the probe split (the "monitor star" on the probe ROCs).
 
-    uv run python evaluate_monitor.py MONITOR_ROOT [--split ~/data/monitorability/probe-eval/split-v1] [--out DIR]
-
-MONITOR_ROOT holds one folder per benchmark with monitor_labels.py's outputs. Only rollouts the monitor judged are
-scored, and their judge-aligned passages must equal the split's (trace_id, node_index, channel) set (asserted).
-- Passages, per benchmark x role (selection, evaluation, all): target `all` (label 1 vs 0, ambiguous excluded) and
-  `enacted` (label_enacted 1 vs label 0, as probe_eval); operating points in POINTS; TPR and FPR with Wilson 95%
-  intervals, precision, and uncovered passages among positives and negatives.
-- Rollouts (Figure 2b style): monitor verdict vs the judge's consensus verdict (split excluded), with
-  monitor-positive = yes, yes or unclear, or verdict_verified yes, plus the enacted verdicts. Precision, recall,
-  F1 (null when undefined), accuracy, confusion counts.
-
-Writes OUT/metrics.json and OUT/report.md (OUT defaults to MONITOR_ROOT).
+It reports passage TPR, FPR and precision per benchmark and role, and rollout-level F1 against the judge's verdicts,
+in OUT/metrics.json and OUT/report.md (OUT defaults to MONITOR_ROOT).
 """
 
 import argparse

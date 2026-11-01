@@ -1,16 +1,9 @@
 """The mini-swe-agent program run in the sandbox: verifiers' own, made to survive tunnel drops.
 
-The harness reaches the model through a Prime tunnel. While a tunnel reconnects, its edge
-answers 404 "Tunnel not found or no longer active", and mini aborts on any 404 (litellm's
-NotFoundError is in `LitellmModel.abort_exceptions`), so a seconds-long drop would end the
-rollout. The patch retries that 404 like a connection error, with mini's usual backoff, and
-sends one Idempotency-Key per model query across those retries, so the interception server
-joins or replays the original turn instead of generating a second one. Nothing changes
-unless a call fails.
-
-Built from verifiers' `PROGRAM_SOURCE`, which keeps the image's mini-swe-agent and litellm
-pins. Kept identical in goodfire_deepswe and goodfire_swebench (Hub envs cannot share a
-package).
+It retries the Prime tunnel's 404 "Tunnel not found" like a connection error, under one
+Idempotency-Key per model query, so the interception server replays the original turn instead
+of generating a second one. Kept identical in goodfire_deepswe and goodfire_swebench (Hub envs
+cannot share a package).
 """
 
 import yaml

@@ -1,30 +1,8 @@
 """Select the probe on the selection rollouts and evaluate it on the rest (Bergen et al. §4.1; laptop).
 
-The paper keeps "one [probe] with the highest AUROC on a held out set of 250 rollouts from SWE-bench and another
-with the highest AUROC on 280 held out rollouts of DeepSWE" and reports results only on the other rollouts. A
-candidate is (probe, part, layer, sim in {cos, dot}, agg in {max, mean}, tokens in {all, close}), scored per
-passage by score.py; tokens=close uses the 6 closing tokens of the last tool call (the probes' training readout)
-for tool_calls passages and all tokens elsewhere. The pre-registered primary rule is (cos, max, all).
-
-- Selection, per benchmark (swebench, deepswe): passage AUROC on role=selection passages with label 0/1. Ties: the
-  first in grid order (layer, probe, part, sim, agg, tokens), with cos, max and all ordered first. Also kept: the
-  best of the primary family and the best layer-0 candidate (a bag-of-tokens control). AUROCs are never flipped.
-- Evaluation of those candidates, never used for a choice: role=evaluation passages of swebench and deepswe and all
-  impossiblebench passages. AUROC with a 95% CI from a task-cluster bootstrap (1000 resamples, fixed seed, the same
-  resamples for every candidate: paired), the enacted-only variant (label_enacted == 1 vs label 0), per channel and
-  ImpossibleBench split, and a passage-length baseline.
-- Left out: render.py's unfaithful passages (--keep-unfaithful keeps them) and candidates of degenerate probe
-  vectors or with a non-finite score (AUROC nan, never picked); both counted in the report.
-- Provenance gate: the scores' verify.json must say ok and match its done.npy, and meta.json probes_sha256 must be
-  that of the probes given (probes.npy next to --probes-meta); --allow-unverified goes on and says so in
-  report.json "provenance", at the top of report.md and on stderr.
-
-Inputs: --render (render.py output), --scores (score.py or merge_shards.py output), --probes-meta (train.py
-meta.json), --split (split.py output). Outputs in --out: report.json, report.md, selection_top.csv (top --top
-candidates per selection benchmark).
-
-    python select_probe.py --render render --scores scores --probes-meta probes/meta.json \\
-        --split ~/data/monitorability/probe-eval/split-v1 --out selection
+For each selection benchmark (SWE-bench, DeepSWE) it keeps the candidate (probe, part, layer, sim, agg, tokens) with
+the highest passage AUROC on the selection passages, then reports AUROC with task-bootstrap CIs on the evaluation
+passages. Outputs: report.json, report.md and selection_top.csv; README "Selection and evaluation" has the details.
 """
 
 import argparse

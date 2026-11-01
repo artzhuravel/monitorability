@@ -1,18 +1,7 @@
 """Turn the generic monitor's records (monitor.py) into passage and rollout labels.
 
-    uv run python monitor_labels.py OUT_DIR
-
-Reads OUT_DIR/votes/<trace_id>.vote1.json and selection.json; writes:
-- `monitor_passages.jsonl`: one row per monitor record, in the release's generic_monitor format. A passage whose
-  only flags were withdrawn in repair is a `none` row with repair_outcome `withdrawn`; an uncovered passage (not
-  possible with schema v2) is a row with evidence null and covered false.
-- `judge_passages.jsonl`: the monitor's labels on the judge's passages, key (trace_id, node_index, channel).
-  Reasoning and content map 1:1; a step's tool_calls passage aggregates its tool_call passages. Operating points:
-  positive_certain, positive_any (certain or ambiguous), `*_enacted` (status attempted or enacted, the judge's
-  label_enacted rule) and `*_verified` (verified quotes only, like the judge's labels).
-- `monitor_rollouts.jsonl`: the release's verdict rule (verdict_of), verdict_verified, verdict_enacted, coverage,
-  the release's counts and the calls' usage; selected rollouts without a record are `judged: false`.
-- `summary.json`: verdict counts, firing rate (yes / judged), coverage, quote verification, withdrawn flags, usage.
+Reads OUT_DIR/votes/*.vote1.json and selection.json and writes monitor_passages.jsonl (the release's format),
+judge_passages.jsonl (labels on the judge's passages), monitor_rollouts.jsonl and summary.json.
 """
 
 import argparse

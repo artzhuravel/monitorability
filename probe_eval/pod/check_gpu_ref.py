@@ -1,11 +1,7 @@
 """Check a gpu_check.py reference bundle (make_gpu_ref.py output) before any GPU time is spent on it.
 
-    python pod/check_gpu_ref.py /workspace/gpu-ref        # exit 0 if gpu_check.py can use it, else 1
-
-gpu_check.py itself only finds out after loading the model on every GPU. This checks, without torch: ref.json
-parses; every baseline layer has every baseline key gpu_check.py reads (all "cpu_..." string literals in
-gpu_check.py, so the list follows that file) as a finite number; ref_acts.npy is uint16 (bf16 bits) with one layer
-slot per baseline layer and the rows the traces point at; each trace's positions fit its input_ids and its rows.
+Usage: python pod/check_gpu_ref.py REF_DIR, which exits 0 if gpu_check.py can use the bundle, else 1. It checks,
+without torch, that ref.json has every baseline value gpu_check.py reads and that ref_acts.npy fits the traces.
 """
 
 import json

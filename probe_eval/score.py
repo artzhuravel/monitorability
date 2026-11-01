@@ -1,49 +1,9 @@
 """Score every passage of the rendered rollouts with every probe at every layer (GPU pod).
 
-For each render.py sequence, runs the text model over its tokens in chunks with the cache (chunked prefill). At the
-embedding and at the output of every decoder layer (before the final norm) a forward hook projects each chunk's
-residual stream x_t onto all probe vectors v of that layer and reduces it at once: per passage, the max and the mean
-over its tokens of the dot s_t = <v, x_t> and of the cosine s_t / (|v| |x_t|); for tool_calls passages also the same
-over the 6 closing tokens (the probes' training readout, harvest/plan.py). Hidden states are never stored.
-
-    python score.py --render render --probes probes --model /workspace/Qwen3.8-27B --out scores [--chunk 8192]
-        [--shard I --n-shards N] [--kernels torch|fla] [--reuse-check K] [--plan-shards N]
-
-Inputs: --render (render.py output) and --probes (train.py output: probes.npy float32 (probe, layer, part, hidden)
-and meta.json "probes", "layers", "parts"; layer 0 = embedding output, i = output of decoder layer i).
-
-Output directory (vector = probe * n_parts + part; rows follow render passages.jsonl):
-  stats.npy       float32 (passage, layer, vector, 4) = [max_dot, mean_dot, max_cos, mean_cos]
-  close.npy       float32 (tool_calls passage, layer, vector, 4), the same over the closing tokens; close_rows.npy
-                  int64 maps its rows to passage rows
-  argmax.npy      int32 (passage, layer, vector, 2): token offset from the passage start of [max_dot, max_cos]
-                  (first on a tie); -1 = not scored
-  tok_index.npy   int64 (n_passages + 1): passage r's tokens are tok_index[r]:tok_index[r + 1] of the token axis
-  tok_layers.npy  the probe layers of the per-token files (--tok-layers, default 24,32,40,48; "none": no files)
-  tok_cos.npy     float16 (passage token, tok layer, vector): per-token cosine
-  tok_norm.npy    float16 (passage token, tok layer): |x_t| (dot = cos x norm x |v|); saturates at 65504
-  ntokens.npy     int32 passage token counts; done.npy bool per sequence (resume)
-  meta.json       provenance: model, revision, weights_id, dtype, versions, kernels, probes/render sha256,
-                  degenerate_vectors, code_sha256, gpu, shard, and a "history" entry per (re)start
-  verify.json     the final verification (below), with done_sha256 = done_digest(done.npy) when it was written
-All arrays are flushed before done.npy marks a tree, so a killed run resumes cleanly (rerun the same command); a
-directory refuses to resume under another render, probes, model config, weights, dtype, --tok-layers or shard.
-
-Method notes (README "Scoring rollouts" has the details and the measured numbers):
-- Prefix reuse: a rollout's sequences form a tree of shared prefixes (render prefix_seq / prefix_len), scored depth
-  first with one cache; children rewind it (K/V cut back, linear-attention states restored from a CPU snapshot).
-  --no-reuse runs every sequence from token 0. MIN_TAIL: no prefill call shorter than 16 tokens continues from a
-  cache (that would run the unvalidated decode kernels); Render.set_reuse moves child starts to guarantee it.
-- Chunked prefill is exact: full attention uses chunk_attention (SDPA with a lower-right causal bias, no
-  materialized mask); the Gated-DeltaNet layers carry their conv and recurrent state between chunks.
-- --kernels torch (default; used for the production run) blocks flash-linear-attention, see block_fla.
-- Degenerate probe vectors (non-finite, or ~zero norm such as layer 0 / close) are zeroed and listed in meta.json.
-- --shard I --n-shards N scores one part of a deterministic FLOP-balanced plan of whole trees (plan_shards);
-  merge_shards.py combines the shard directories.
-- Verification: a few finished sequences are rerun with one plain forward pass (stock sdpa, no cache) and the stored
-  outputs gated per layer against limits derived from measured bf16 noise (noise_limits, compare_outputs), plus a
-  next-token loss below 3 nats. --reuse-check K gates prefix reuse against scoring K risky trees from scratch
-  (writes reuse_check.json, prints "REUSE CHECK OK" or "REUSE CHECK FAILED", changes nothing else in --out).
+A forward hook at the embedding and at every decoder layer projects each token's residual stream onto all probe
+vectors and keeps, per passage, the max and mean dot and cosine, the argmax token and per-token values at a few
+layers; hidden states are never stored. README "Scoring rollouts" describes the method, the verification and the
+output files.
 """
 
 import os

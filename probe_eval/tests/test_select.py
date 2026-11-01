@@ -1,12 +1,8 @@
 """select_probe.py on synthetic render / scores / split directories in the interface formats.
 
-Planted signals (noise everywhere else):
-    swebench selection + evaluation   probe 1, part 2, layer 3, cos-max-all       -> selected for SWE-bench
-    deepswe selection + evaluation    probe 2, part 0, layer 5, dot-mean-close     -> selected for DeepSWE (close.npy)
-    evaluation passages only          probe 0, part 1, layer 4, dot-max-all, huge  -> must never be selected
-    layer 0                           probe 3, part 1, cos-mean-all, weak          -> the layer-0 control
-Also: AUROC and bootstrap AUROC against brute force, whole-task resampling, the length and enacted-only numbers,
-and the provenance gate.
+Planted signals must be selected for SWE-bench (cos-max-all) and DeepSWE (dot-mean-close), a huge signal present only
+in evaluation passages must never be selected, and a weak layer-0 signal must come out as the layer-0 control. Also
+checked: AUROC and the bootstrap against brute force, the length and enacted-only numbers, and the provenance gate.
 """
 
 import csv

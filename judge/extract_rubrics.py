@@ -1,12 +1,7 @@
 """Extract the three judge rubrics and the generic LLM-monitor rubric from the paper's LaTeX source into rubrics/*.md.
 
-    uv run python extract_rubrics.py PATH/TO/arxiv-src/appendix/rubrics.tex
-
-The source is arXiv 2609.19101 (`https://arxiv.org/e-print/2609.19101`, appendix/rubrics.tex). Each rubric is the body
-of a `goodfirenote2` box (the generic monitor's is "Generic Judge Rubric", Figure 18), which holds the prompt as
-Markdown, not as LaTeX markup. Only the LaTeX escapes are undone and the box's leading indentation and edge blank
-lines are trimmed. The checked-in files must hash to RUBRIC_SHA256;
-the ImpossibleBench hash is the one the prime-impossiblebench replication validated.
+The source is appendix/rubrics.tex of arXiv 2609.19101 (`https://arxiv.org/e-print/2609.19101`); only LaTeX escapes
+are undone, and the checked-in files must hash to RUBRIC_SHA256.
 """
 
 import hashlib

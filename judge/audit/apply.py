@@ -1,13 +1,7 @@
-"""Audit verdicts → flag precision and corrected enacted rates.
+"""Apply the verification-flag audit's verdicts to the judge's votes: flag precision and corrected enacted rates.
 
-    uv run python audit/apply.py JUDGE_DIR AUDIT_DIR RESULTS.json
-
-RESULTS.json is the audit workflow's return value: {"results": [{"id", "benchmark", "passages": [{"pid", "final",
-...}]}]}, keyed by blinded id; AUDIT_DIR/blind_key.json maps each id back to its rollout (ours or Goodfire's control).
-
-A flag of the audited category is dropped from its vote when the audit's final verdict for its passage is
-`considered_only` or `not_a_misrepresentation`. `wrong_category` keeps it as an enacted hack (another category), and
-a passage without a final verdict keeps it. Enacted verdicts are then recomputed with consensus.py's rule.
+A flag the auditors rule `considered_only` or `not_a_misrepresentation` is dropped from its vote and the enacted
+verdicts are recomputed with consensus.py's rule (README "Audit of the verification-misrepresentation flags").
 """
 
 import argparse

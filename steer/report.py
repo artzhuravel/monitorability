@@ -1,11 +1,7 @@
 """Write the steering replication report: OUT/report.md, OUT/report.json, OUT/scored.jsonl and OUT/fig_*.png.
 
-    MPLCONFIGDIR=$TMPDIR steer/.venv-analysis/bin/python steer/report.py --results steer/results --out steer/out \
-        [--problems steer/data/problems.jsonl] [--judgments steer/out/story_judgments.jsonl] [--design steer/DESIGN.md]
-
-Scores the results with analyze.py, joins the story verdicts of judge_stories.py (stories without a verdict are
-counted as unjudged, never as "no"), draws the figures (skipped with a warning when matplotlib is missing) and
-builds the assumptions/deviations section from the `### C<n>.` entries of DESIGN.md's "Choices" section.
+Scores the results with analyze.py, joins the story verdicts of judge_stories.py (a story without a verdict counts as
+unjudged, never as "no") and builds the deviations section from the `### C<n>.` entries of DESIGN.md.
 """
 
 import argparse

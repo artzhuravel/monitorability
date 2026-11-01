@@ -24,7 +24,7 @@ Support tools:
   `probe-eval/gpu-ref/` folder is superseded: it lacks baseline statistics that gpu_check gates on, and
   `pod/check_gpu_ref.py` rejects it.
 - `pod/` runs steps 3 to 5 unattended (see "One-command run").
-- Each script's docstring gives its input and output formats.
+- Each script's `--help` lists its options; the data formats are described below.
 
 ## Selection / evaluation split
 
@@ -181,8 +181,9 @@ Hidden states are never stored. On the pod, score.py reads `/workspace/render`, 
 - `verify.json` records `done_sha256`, so a stale verification is never taken for the final one.
 - `score.py --reuse-check K` gates prefix reuse against scoring K risky trees from scratch.
 - `gpu_check.py` runs before scoring on every GPU. It compares the production path at every layer with the A100
-  activations (`gpu-ref-v2`), and fla kernels with torch kernels on real 32k / 128k / 262k-token rollouts. Its gate
-  factors are explained in its docstring.
+  activations (`gpu-ref-v2`), and fla kernels with torch kernels on real 32k / 128k / 262k-token rollouts. Its
+  per-layer limits on the relative error are f x the CPU-vs-A100 baseline in ref.json, with floors (f = 3 against the
+  A100 rows, 2 for fla vs torch); they failed 0 of 200 simulated runs at the CPU noise level and 10% at twice it.
 
 ### Output
 
@@ -341,8 +342,9 @@ plus `FAILED` in `/workspace/pipeline/`; a rerun of `launch.sh` resumes from the
 | manifest | sha256 of merged scores, selection and run-meta -> `MANIFEST.sha256`; `DONE` | |
 
 The variables that the pipeline accepts (`CHECK_MODE`, `MIN_GPUS`, `REUSE_CHECK_K`, `VERIFY_FACTOR`, `TOK_LAYERS`,
-...) and the failure handling are listed in the headers of `pod/launch.sh`, `pod/pipeline.sh` and
-`pod/run_multi.sh`. After the probe results, `finish.sh` also waits for the steering run on the same pod
+...) are set with their defaults at the top of `pod/pipeline.sh` and `pod/run_multi.sh` (the latter's header
+describes each), and `pod/launch.sh` forwards them to the pod. After the probe results, `finish.sh` also waits for
+the steering run on the same pod
 (`$WS/steer-out`, see `steer/README.md`) and pulls it to `~/data/monitorability/probe-eval/steer-v1/`; `--no-steer`
 gives it up.
 
@@ -417,7 +419,7 @@ below are under `~/data/monitorability/probe-eval/`.
    - Every tree was scored by score.py sha256 `626b77f5...`. score.py at commit da39354 (`bb48250b...`, with
      `DEEP_FACTOR`) only reran the verification of shards 0, 2 and 3. The score.py committed in this repository is
      behaviourally identical to `bb48250b...`: with docstrings removed the two are AST-equivalent, and they differ
-     only in comments and docstrings. Its own sha256 is therefore different, `4ca35958...`; every code hash recorded
+     only in comments and docstrings. Its own sha256 is therefore different, `0958e887...`; every code hash recorded
      in `~/data` refers to da39354 (`git show da39354:probe_eval/score.py`).
    - The merged meta.json notes that the shards ran different code, and `merged_from` lists each shard's
      code_sha256. The pipeline log describes the change as new verification gates ("restarted to rerun only the

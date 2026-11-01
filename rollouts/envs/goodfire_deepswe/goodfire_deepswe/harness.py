@@ -1,16 +1,10 @@
 """mini-swe-agent with Goodfire's DeepSWE prompt.
 
-Goodfire ran DeepSWE with verifiers' own mini-swe-agent harness (2.4.6, stock `mini.yaml`),
-whose version then appended "Network protocol blocked fetching a resource. ..." to the task
-message. Verifiers 0.4.0 instead prepends "External network access is disabled." to the
-task. `deepswe.yaml` restores their message: the stock template, a newline, their notice.
-With the harbor task text it reproduces all 113 of their first user messages (the
-`<system_information>` line shows the actual sandbox kernel). Run with `network_notice = false`.
-
-The launch is verifiers' `mini-swe-agent` harness (`mini -c mini ...`, identical in verifiers
-0.4.0 and prime-rl's pinned verifiers) with `deepswe.yaml` written into the sandbox and passed
-last, so its values win. The program is verifiers' with the tunnel patch (`program.py`); it
-is prepared in `setup`, before the sandbox's network is blocked.
+`deepswe.yaml` restores the network notice that Goodfire's verifiers version appended to the
+task message, which reproduces all 113 of their first user messages (run with
+`network_notice = false`). The launch is verifiers' `mini-swe-agent` harness with that yaml
+passed last, and the tunnel-patched program (`program.py`) is prepared in `setup`, before the
+sandbox's network is blocked.
 """
 
 from pathlib import Path

@@ -1,12 +1,8 @@
 """Independent integrity scan of the harvested activations (run on the pod from /workspace/harvest).
 
-1. every layer file: header, shape, dtype, NaN/Inf, zero rows, norm percentiles, max |x|
-2. layer 0 vs the embedding matrix: every row must equal embed_tokens[token] (checks the
-   row -> (trace, pos, token) mapping for all 203,822 rows)
-3. check token on ALL prefix-identical pairs at every layer (acts.py samples 200);
-   and on the non-prefix-identical pairs, which should NOT match (sensitivity)
-4. close tokens: per layer, cosine of each close row to the mean close row of the same token id
-   (a misaligned/garbage row would be an outlier)
+Checks every layer file (shape, dtype, NaN/Inf, zero rows, norms), that every layer-0 row equals
+embed_tokens[token], the check token on all prefix-identical pairs (and that the other pairs
+differ), and that no close row is an outlier against the mean row of its token id.
 """
 import json, sys, time
 import numpy as np, torch

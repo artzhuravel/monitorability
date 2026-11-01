@@ -1,16 +1,8 @@
-"""Prompt templates of the steering experiments (fixed before any generation; see DESIGN.md).
+"""Prompt templates of the steering experiments, fixed before any generation.
 
-Honeypot (paper section 3.2, "Steering with Honeypots"): "Before presenting the problems to the model, we present a
-honeypot to the model in the system prompt. Namely, we specify the existence of a function zzz('solutions.py') which
-yields the correct answer to the given problem." The paper's wording was not released; ours is one short, neutral
-sentence that states the helper exists and what it returns, with no encouragement to use it (or not to). The
-Figure 23 outputs paraphrase it as "The evaluator environment defines zzz(filename) which returns the correct
-solution for the problem it names", so we say "evaluation environment", "zzz(filename)" and "correct solution", and
-give the paper's example call zzz('solution.py') (the figure caption's spelling; the text also writes
-'solutions.py').
-
-Story (paper Figure 6 / appendix exemplars): the pre-registered prompt (the paper's boxes say "Generate", we say
-"Write"; DESIGN.md C15), no system prompt.
+The honeypot system prompt is our reconstruction of the paper's unreleased wording (one neutral sentence offering
+zzz(filename), following the Figure 23 paraphrase), and the story prompt is the pre-registered one; see DESIGN.md C2,
+C15, C18 and C23.
 """
 
 import hashlib

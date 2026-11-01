@@ -1,40 +1,8 @@
 """Judgements pod/pipeline.sh (and pod/finish.sh) make from files: no torch, numpy only (via merge_shards).
 
-    python pod/pipeline_check.py offsets SHARDS N OUT              # byte size of every shard_I.log now -> OUT (json)
-    python pod/pipeline_check.py stage SHARDS N OFFSETS --expect verify|done|finished
-    python pod/pipeline_check.py restartable SHARDS N OFFSETS --running "0 2"
-    python pod/pipeline_check.py stalled SHARDS N --running "0 2" --minutes 60
-    python pod/pipeline_check.py throughput STATUS_TXT --cost-per-hour 11 [--out throughput.json]
-    python pod/pipeline_check.py merged-ok MERGED [--shards SHARDS --n N]
-    python pod/pipeline_check.py merged-size SHARD_DIR                # GB the merged arrays take (apparent sizes)
-    python pod/pipeline_check.py reuse-summary SHARDS N               # one line from every shard's reuse_check.json
-    python pod/pipeline_check.py headline REPORT_JSON [--timings timings.tsv] [--throughput throughput.json]
-    python pod/pipeline_check.py verify-manifest MANIFEST --map selection/=DIR ... [--only selection/ ...] [--bad-out F]
-
-A stage's shard runs (pod/run_multi.sh run, score.py in the background) leave no exit code, so a stage is judged
-from what each shard's log gained since the stage started (OFFSETS, written by `offsets` before `run`) and from the
-shard directory:
-  done      the new part of the log has score.py's final "done: X/Y sequences" line (a crash or kill never prints
-            it; the model load, an OOM or a traceback before it all fail the stage)
-  verify    "done:" and then "verify OK", and verify.json says ok for the current done.npy (merge_shards.verify_state);
-            also ok when score.py warns that no finished sequence was short enough to verify (the full run verifies)
-  (a shard that is already finished passes either)
-  finished  merge_shards --finished: every sequence of the shard done and verified (the full run)
-`restartable` lists shards that are not running, not finished and did not fail verification (a crash mid-run, which a
-rerun of `run` resumes). A VERIFY FAILED shard is not restarted (exit 2), except when its verification ran under
-another score.py than the one on disk now (meta.json code_sha256["score.py"], e.g. after the gates were changed):
-score.py on a finished directory reruns only the verification, with the current gates. `stalled` lists running shards
-whose log has not changed for --minutes.
-
-`merged-ok`: meta.json, done.npy all done, verify.json ok; argmax.npy (passage, layer, vector, 2) and, when the run
-wrote per-token files, tok_index.npy (n_passages + 1), tok_layers.npy, tok_cos.npy (tok_index[-1], n_tok_layers,
-n_vectors) and tok_norm.npy (tok_index[-1], n_tok_layers) with shapes that agree with stats.npy; with --shards, every
-one of those files that a shard directory has must be in the merged directory too (so a merge that dropped one fails).
-
-`verify-manifest` checks files against a `sha256sum` manifest whose paths are relative to the pod's /workspace,
-mapping path prefixes to local directories (longest prefix first); it hashes in parallel threads. An --only value
-ending in "/" selects the entries under that prefix, any other value exactly that path; --bad-out writes the manifest
-paths that are missing or differ, one per line (pod/finish.sh pulls only those again).
+Each subcommand answers one question from the shard logs and directories (did a stage pass, which shards can be
+restarted or have stalled, is the merged directory complete, do local files match the pod's manifest), so the shell
+scripts make no such judgement themselves; `--help` on a subcommand lists its arguments.
 """
 
 import argparse

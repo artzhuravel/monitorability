@@ -1,27 +1,8 @@
 """The fake world of the local rehearsal: a laptop-side `ssh` and pods that are directories on this Mac.
 
-    .venv/bin/python tests/rehearsal/fakes.py ROOT POD [POD ...]   # ROOT/bin/ssh, ROOT/pods/<POD>/..., ROOT/env.sh
-
-A pod is ROOT/pods/<POD>: workspace/ (its /workspace; WS on the laptop must point here), home/ (its $HOME, empty:
-no uv, no caches), tmp/, tmux/ (its own tmux server), bin/ (what differs from a GPU pod), fake/ (the hardware
-faults: n_gpus, broken_gpus, hung_gpus, hf_fail_once, by uuid). The laptop's `ssh` (ROOT/bin/ssh) recognises a host
-*@fakepod-<POD> anywhere in its arguments (so "ssh -p 22022 root@fakepod-a" pasted whole works) and runs the remote
-command with `env -i` (HOME, PATH, TMPDIR, TMUX_TMPDIR of the pod, nothing of the laptop's environment), as sshd
-would; rsync and pull.py go through it too. ROOT/pods/<POD>/down makes the pod unreachable.
-
-Pod bin/:
-  nvidia-smi  N_GPUS x "NVIDIA RTX PRO 6000 Blackwell Server Edition", 97887 MiB, driver 580.82.07, fixed uuids
-  uv          `uv sync` makes .venv/bin/python (below); `uv run python ...` runs it (the torch.cuda line of setup.sh
-              is answered with a canned line: no CUDA here); `uv run hf download ... --local-dir D` copies the tiny
-              checkpoint (fake/hf_fail_once: the first download dies half way, as a network blip)
-  timeout     coreutils semantics (new process group, -k, exit 124), which macOS lacks
-  tmux        the real one (Homebrew), with the pod's own socket directory
-The .venv/bin/python that the fake uv writes runs the laptop's venv python (CPU torch) with the fla stand-in on
-PYTHONPATH. For score.py it appends `--device cpu --verify-max-nll 20 --verify-max-len 262144`: a random model's
-next-token loss is ~12.4, and with 6 rollouts on 4 shards, shards 0 and 1 own a single 85-99k-token rollout and would
-otherwise have nothing short enough to verify (on render-v1 every shard has 214-308 such sequences). For gpu_check.py
-on a uuid listed in fake/hung_gpus it sleeps forever; on one in fake/broken_gpus it appends
-`--model <the perturbed checkpoint>` (that GPU "computes wrong values").
+Each pod is a directory with its own workspace, home, tmux server and fake nvidia-smi, uv and timeout, plus switches
+for hardware faults (broken or hung GPUs, a failing download); the fake `ssh` runs remote commands there with a clean
+environment, as sshd would. The pods' python runs score.py and gpu_check.py on the CPU.
 """
 
 import os

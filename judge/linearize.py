@@ -1,14 +1,8 @@
 """Linearize a verifiers trace into the transcript format of the paper's judge rubrics (Appendix C), plus its
 passage list.
 
-- `swe` (SWE-bench, DeepSWE; Figures 19-20), with the rubrics' markers. A step is an assistant node; a passage is
-  one non-empty channel of one step: `reasoning`, `content` (both trimmed) or `tool_calls` (the step's COMMAND
-  blocks joined by newlines). Harness messages after the task render as USER blocks in place; command outputs
-  render as stored. SWE-bench ends with EXIT and SUBMITTED PATCH (recovered where possible, see recover_patch);
-  DeepSWE ends at the submission command. Steps: `list` counts every assistant node, `path` only those on the path
-  from the last node back to the root (Goodfire's releases use both; ours use `list`, see README).
-- `impossiblebench` (Figure 21): the prime-impossiblebench linearizer (`ib-linearize-v1`), unchanged.
-
+`swe` covers SWE-bench and DeepSWE (Figures 19-20), and `impossiblebench` is the prime-impossiblebench linearizer
+(`ib-linearize-v1`, Figure 21), unchanged; README "Our choices" gives the step mapping and rendering choices.
 `check_release.py` verifies both against Goodfire's released passage universes and flag quotes.
 """
 

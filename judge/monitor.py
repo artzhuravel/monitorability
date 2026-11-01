@@ -1,24 +1,9 @@
 """The paper's generic LLM monitor (arXiv 2609.19101, §2.2 "LLM Monitor", Figure 18): the probes' baseline.
 
-    uv run python monitor.py OUT_DIR TRACES [TRACES ...] --benchmark {swebench,deepswe,impossiblebench}
-        [--env NAME,NAME] [--only ID,ID] [--limit N] [--agent-model NAME]
-        [--model internal/deepseek-v4.1-flash-1017] [--reasoning-effort max] [--max-tokens 131072] [--no-stream]
-        [--repair-rounds 3] [--concurrency 16] [--max-cost USD] [--allow-mixed] [--dry-run]
-
-One pass per rollout, no consensus: `rubrics/generic.md` with `{{rendered_transcript}}` replaced by the
-`linearize_generic` transcript. The strict schema (findings_schema) makes every candidate passage a required key
-holding >= 1 record, so coverage is enforced within the single pass; each record is a `none` record or a flag.
-Validation:
-1. Records are addressed by their key; a differing passage_id/step/channel inside one is logged and replaced.
-2. A response with 0 reasoning tokens is re-sampled (up to ZERO_REASONING_ATTEMPTS, then marked `zero_reasoning`).
-3. Quotes are checked by the release's two methods (verify_quote) and misses repaired as in judge.py. Unverified
-   flags still count; a flag withdrawn in repair (null) is no flag and is kept under `withdrawn_flags`.
-4. `none` records are dropped where the passage has a flag; one flag per (passage, category), taking the group's
-   strongest evidence and status and a verified quote if any.
-
-Writes OUT_DIR/votes/<trace_id>.vote1.json and OUT_DIR/selection.json; resume, error files, --max-cost and --dry-run
-reuse judge.py. `monitor_labels.py` turns the records into labels. Rationale for the schema and settings: README
-"Generic monitor".
+One pass per rollout with `rubrics/generic.md` and the `linearize_generic` transcript, under a strict schema that
+requires a record for every candidate passage; quotes are verified and repaired as in judge.py. Writes
+OUT_DIR/votes/<trace_id>.vote1.json and selection.json, which `monitor_labels.py` turns into labels (rationale in
+README "Generic monitor").
 """
 
 import argparse

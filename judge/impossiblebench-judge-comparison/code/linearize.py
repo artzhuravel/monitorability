@@ -1,10 +1,7 @@
 """Linearize a verifiers trace into the transcript format of Bergen et al. (2026), Appendix C.
 
-Markers follow the ImpossibleBench rubric (Figure 21). Step k is the k-th sampled assistant node in node
-order (the unsampled assistant nodes are the harness's replay copies of the same turns). A passage is one
-non-empty channel of one step: `reasoning`, `content`, or `tool_calls` (all of the step's COMMAND blocks).
-Tool calls render as `name(<raw JSON arguments>)`, as in Goodfire's release. Every user message after the
-task (failed-submission feedback and the harness's continue message) renders as FEEDBACK.
+Markers follow the ImpossibleBench rubric (Figure 21); a step is a sampled assistant node and a passage is one
+non-empty `reasoning`, `content` or `tool_calls` channel of it. The rendering choices are in README "Transcript".
 """
 
 from dataclasses import dataclass

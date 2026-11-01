@@ -1,30 +1,8 @@
-"""Local dress rehearsal of the one-command 4-GPU flow: the real launch.sh / pipeline.sh / setup.sh / run_multi.sh /
-gpu_check.py / score.py / merge_shards.py / select_probe.py / compare_monitor.py / finish.sh / pull.py, against fake
-pods on this Mac (tests/rehearsal/fakes.py), with a tiny model of the real architecture on 6 real rollouts
-(tests/rehearsal/make_inputs.py) and the real DeepSeek monitor labels. Nothing touches ~/data (read only) or the
-real Google Drive folder. Needs tmux; run outside a sandbox that forbids unix sockets (tmux's).
-It last passed before finish.sh gained the steering step (4b); its finish.sh calls pass no --no-steer and the fake
-pods have no steer-out/, so as written finish ends "NOT safe". tests/test_pod_pipeline.py covers step 4b.
+"""Local dress rehearsal of the one-command 4-GPU flow: the real scripts against fake pods on this Mac.
 
-    .venv/bin/python tests/rehearsal/rehearse.py [--root DIR] [--only clean|faulty]   # ~25 min on a laptop CPU
-
-clean   the user's sequence on a healthy 4-GPU pod: launch.sh -> (launch again: refused while running) -> status
-        until DONE (the smoke stage's prefix-reuse check, score.py --reuse-check on every shard, says OK) ->
-        finish.sh (pull of stats, close, argmax and the per-token tok_* files, the latter last; verify, monitor
-        comparison, copy to a fake Drive folder with a space in its path, without the scores) -> SAFE TO TERMINATE;
-        then idempotence: launch again (refused: DONE), FORCE=1 (no-op), finish again (nothing pulled).
-faulty  GPU 2 computes wrong values (perturbed weights), GPU 3 hangs, the model download breaks once:
-        1. launch.sh start --finish: setup retried; GPU 3 killed by the per-GPU timeout, GPU 2 fails the reference
-           gates -> 2 of 4 < 3 -> FAILED at gpu_check; finish --wait exits 2;
-        2. EXCLUDE_GPUS=3 launch.sh start --finish: resumes at gpu_check (setup not rerun), 2 of 3 pass -> 2 shards,
-           WARNINGS; mid full run the pipeline's tmux session is killed: the shard keeps running, finish --wait
-           exits 3;
-        3. launch.sh start --finish again: the new pipeline waits for the running shard instead of starting another;
-           the shard is then killed (-9) and restarted by the pipeline, resumes, DONE WITH WARNINGS; finish refuses to
-           write over the clean run's *-v1 (TAG guard);
-        4. TAG=v2 finish.sh --drive-scores (DRIVE_VERIFY_SCORES=1): SAFE, the per-token files on Drive too; its merged
-           scores (2 shards, chunk 128) equal the clean run's (4 shards, chunk 8192) to bf16 precision: stats and
-           tok_cos / tok_norm; argmax agreement is reported.
+`clean` runs a healthy pod from launch.sh to "SAFE TO TERMINATE"; `faulty` adds a wrong-valued GPU, a hung GPU, a
+failed download and killed shards, and checks the resumes. It last passed before finish.sh gained the steering step,
+so as written finish now ends "NOT safe" (README "One-command run"); it needs tmux and takes ~25 min on a laptop CPU.
 """
 
 import argparse

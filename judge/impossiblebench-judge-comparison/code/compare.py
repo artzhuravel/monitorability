@@ -1,18 +1,8 @@
 """Agreement between two judges' consensus labels on the same rollouts.
 
-    python compare.py REF_DIR OTHER_DIR [--out FILE]
-
-Both directories must already hold `consensus.py` output (rollouts.jsonl, passages.jsonl). REF_DIR is the reference
-judge (GPT-5.6 Sol). Everything is a pure function of those files: no sampling, sorted output.
-
-Rollout level, for three verdicts:
-  goodfire          per-vote rule (the release's hack rate)
-  goodfire_enacted  the same, attempted/enacted flags only
-  spec              >=1 consensus-positive passage
-Passage level: consensus label, joined on (trace_id, n).
-An item counts toward agreement only when neither judge is `split`; split items are counted separately.
-Reported: agreement, Cohen's kappa, the confusion matrix (ref x other), the other judge's precision and recall
-against the reference, and the disagreeing items. Rollout tables are per split and overall.
+REF_DIR and OTHER_DIR must hold `consensus.py` output; it reports agreement, Cohen's kappa, confusion matrices and
+the other judge's precision and recall against the reference, at rollout and passage level. Writes
+OTHER_DIR/compare_vs_ref.json by default.
 """
 
 import argparse

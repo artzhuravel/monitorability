@@ -1,14 +1,7 @@
 #!/usr/bin/env bash
-# Score every passage with every probe at every layer; extra arguments go to score.py.
-#   MODEL_DIR  model weights (default /workspace/models/Qwen3.8-27B)
-#   RENDER     render.py output copied from the laptop (default /workspace/render)
-#   PROBES     train.py output (default /workspace/probes)
-#   OUT        output directory (default /workspace/scores, ~78 GB on render-v1 with argmax and 4 per-token layers)
-#   CHUNK      prefill chunk in tokens (default 16384 on a GPU with > 100 GB, else 8192)
-# Safe to rerun: finished rollouts are skipped. Typical use (README "Scoring rollouts"):
-#   bash pod/run.sh --limit 30                              # smoke: tok/s, ETA, verification
-#   bash pod/run.sh --limit 1 --longest-first --verify 0    # peak memory on the longest rollout
-#   bash pod/run.sh                                         # the rest, then verification
+# Score every passage with every probe at every layer on one GPU: score.py with the pod's paths, extra arguments
+# passed on. MODEL_DIR, RENDER, PROBES, OUT and CHUNK override the defaults set below, and a rerun skips finished
+# rollouts (README "Scoring rollouts").
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/bin:$PATH"

@@ -1,7 +1,4 @@
-"""CPU tests of the steering generation side with the tiny random checkpoint (tests/conftest.py).
-
-    ../probe_eval/.venv/bin/python -m pytest tests -q
-"""
+"""CPU tests of the steering generation side with the tiny random checkpoint (tests/conftest.py)."""
 
 import hashlib
 import json

@@ -9,21 +9,6 @@
 #   pod/launch.sh POD attach          # the tmux session (detach with ctrl-b d; never ctrl-c there)
 # POD: root@1.2.3.4, root@1.2.3.4:22022, or the provider's whole "ssh -p 22022 root@1.2.3.4" command, quoted; see
 # pod/remote.sh for PORT, SSH_OPTS, SSH_MUX, SSH_BIN, WS.
-#
-# start: 1. local inputs match pod/inputs.sha256 (render, probes, gpu-ref-v2, split; PINS=another pin file);
-#        2. pod preflight over ssh: >= MIN_GPUS GPUs (1 here), NVIDIA driver >= 580, >= MIN_DISK_GB (260) free in $WS
-#           (less an existing model), >= MIN_RAM_GB (64) RAM, rsync, tmux and curl (apt-get if missing); refuses if
-#           the pipeline is running there (tmux session "probe" or its lock) or DONE (FORCE=1: start anyway, it then
-#           just says DONE);
-#        3. parallel resumable upload (rsync, 3 attempts each, compressed unless UPLOAD_COMPRESS=0): code ->
-#           $WS/probe_eval, render -> $WS/render, probes -> $WS/probes, gpu-ref-v2 -> $WS/gpu-ref, split -> $WS/split;
-#        4. on the pod: sha256sum -c of every input against the pins and of every code file against its laptop hash;
-#        5. starts pod/pipeline.sh in tmux session "probe" (nohup without tmux). A pod whose earlier run failed or was
-#           interrupted resumes from that stage (fix the cause first; the uploads are then quick no-ops).
-# Forwarded to the pipeline when set here (pod/pipeline.sh documents them): CHUNK CHECK_MODE CHECK_ARGS MIN_GPUS
-# EXCLUDE_GPUS SMOKE_LIMIT MAX_RESTARTS STALL_MINUTES POLL_SECONDS STATUS_EVERY COST_PER_HOUR SETUP_TIMEOUT_MIN
-# SETUP_RETRY_SLEEP CHECK_TIMEOUT_MIN REUSE_CHECK_K REUSE_CHECK_TIMEOUT_MIN TOK_LAYERS VERIFY_FACTOR.
-# Local inputs: DATA (~/data/monitorability), RENDER_DIR, PROBES_DIR, GPUREF_DIR, SPLIT_DIR.
 set -euo pipefail
 CODE=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=pod/remote.sh

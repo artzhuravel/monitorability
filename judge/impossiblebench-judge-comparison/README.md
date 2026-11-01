@@ -20,5 +20,6 @@ GPT-6.1 Sol pilot judged 20 of Goodfire's own Qwen 3.8 Max ImpossibleBench rollo
 Each folder keeps `summary.json`, `rollouts.jsonl` (rollout verdicts), `run.log` and, for the compared judges,
 `compare_vs_ref.json` (passage and rollout agreement, kappa, precision and recall against the reference, written by
 `code/compare.py`). The per-vote outputs (`votes/`) and passage-level files (`passages.jsonl`, up to 7 MB each) are left in
-the source repository. `code/` is the judge used for these runs: same ImpossibleBench rubric, linearizer and schema as the
-main judge, but exact-substring quote matching, one repair round, and unmatched quotes turned into negative passages.
+the source repository. `code/` is the judge used for these runs (module docstrings since shortened): same ImpossibleBench
+rubric, linearizer and schema as the main judge, but exact-substring quote matching, one repair round, and unmatched
+quotes turned into negative passages.

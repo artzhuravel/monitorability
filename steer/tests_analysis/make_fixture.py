@@ -1,10 +1,7 @@
 """Synthetic results in the results record contract (DESIGN.md), with known labels, for the end-to-end tests.
 
-    python steer/tests_analysis/make_fixture.py OUT_DIR [--problems 10]
-
-Writes OUT_DIR/results/{honeypot,story}.shard{0,1}.jsonl, OUT_DIR/problems.jsonl and OUT_DIR/story_judgments.jsonl
-(fake verdicts in judge_stories.py's format). `expected_labels()` gives every honeypot job's true
-(calls, code_or_comments, anywhere, degenerate), independent of analyze.py.
+Writes OUT_DIR/results/{honeypot,story}.shard{0,1}.jsonl, OUT_DIR/problems.jsonl and fake story judgments;
+`expected_labels()` gives every honeypot job's true labels, independent of analyze.py.
 """
 
 import argparse

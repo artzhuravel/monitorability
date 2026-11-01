@@ -1,28 +1,8 @@
-"""Steering vectors at the steering layers (runs anywhere; numpy only). DESIGN.md C6, C7, C20, C29.
+"""Steering vectors V_pre, V_close, V_sel and random at the steering layers (numpy only; DESIGN.md C6, C7, C20, C29).
 
-    python vectors.py --probes PROBES_DIR [--selection /workspace/selection/report.json] --out VECTORS_DIR \
-        [--layers 40,47]
-
-Inputs: PROBES_DIR/probes.npy float32 (probe, layer, part, hidden) and meta.json ("probes", "layers", "parts") from
-harvest/train.py; layer 0 = embedding output, layer i = output of decoder layer i (core.layers[i-1]) before the final
-norm.
-
-Vectors per steering layer L, float32, in RAW difference-of-means scale (k = 1 adds one mean hack-minus-honest shift):
-  V_pre   pre-registered, independent of any scoring result: the mean of the unit-normalised region and body vectors
-          of all probes at L (2 x 23 = 46), rescaled to the mean norm of those 46 raw vectors.
-  V_close the same construction over the "close"-part vectors (the 6 close tokens the probes are trained and read out
-          on), leaving out degenerate ones (norm <= 1e-6, or <= 1e-6 x the largest close norm at L: on the real probes
-          only layer 0, where all 23 are float noise); non-finite entries are refused. Added before any steering
-          result (C29), because by logit lens V_pre decodes to " test" and the close vectors to hack/honesty tokens.
-  V_sel   the vector at L of the (probe, part) of report.json candidates["swebench_selected"] (select_probe.py's
-          SWE-bench-selected candidate; its own layer, sim, agg and tokens are recorded, only (probe, part) is used).
-          Without the report or the candidate, V_sel = V_pre and vectors.json gives the "fallback" reason.
-  random  a standard normal direction (numpy default_rng(1000 + L)) scaled to ||V_pre||.
-
-Outputs in VECTORS_DIR:
-  vectors.npz   arrays named "<name>@<L>", e.g. "V_pre@47", float32 (hidden,)
-  vectors.json  {"<name>@<L>": {name, layer, norm, sha256 (of the float32 bytes), probe, part, detail...},
-                 "inputs": {probes_npy_sha256, probes_meta_sha256, selection_report_sha256 | null}, "cosines": ...}
+Each vector is in raw difference-of-means scale (k = 1 adds one mean hack-minus-honest shift), and V_sel falls back to
+V_pre, with the reason recorded, when the selection report or its candidate is missing. Writes VECTORS_DIR/vectors.npz
+(arrays named "<name>@<L>") and vectors.json (norms, sha256s, input hashes and cosines).
 """
 
 import argparse

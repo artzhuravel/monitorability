@@ -1,35 +1,9 @@
 """Check a GPU before scoring on it: the production path of score.py against A100 activations, and fla vs torch.
 
 score.py's own verification reruns the same kernels as the scored run, so it cannot catch a kernel that computes
-wrong values on this GPU (flash-linear-attention has had silent wrong-output bugs on Blackwell). This runs
-score.load_model with the chunked attention, the attention self-test and prefill with the cache, and checks:
-
-  1. A100 reference: the 8 short reference traces at every --chunks size, compared at every layer and stored
-     position with rows harvested on an A100 by harvest/extract.py (fla kernels, one full forward, bf16).
-  2. fla vs torch on this GPU (--mode both): the same captures with transformers' torch kernels. Same GPU, same
-     GEMMs, only the linear-attention kernels differ: the comparison most sensitive to an fla miscompute.
-  3. Long sequences (--render, with --mode both): real rollouts near 32k and 128k tokens and the longest,
-     prefilled at the production chunk, ~512 positions sampled over every call and every offset inside fla's
-     64-token blocks, fla vs torch at every layer, plus the mean next-token loss. Every full-attention call is also
-     spot-checked against an explicit float32 softmax at 4 query rows.
-
-    python gpu_check.py --ref /workspace/gpu-ref --model /workspace/models/Qwen3.8-27B \
-        --render /workspace/render --chunks 64,8192 --mode both --out /workspace/gpu_check.json
-
---mode fla / torch run one kernel set (torch: fla and causal-conv1d blocked before transformers is imported, the
-binding checked); --mode both runs each in a subprocess (<out>.<mode>.json / .npz) and compares them; a child that
-crashes or writes no report makes the run exit 2. The reference bundle comes from make_gpu_ref.py.
-
-Gates per layer, on the per-position relative error |x - ref| / |ref|, scaled from the CPU-vs-A100 baseline in
-ref.json (f = 3 against the A100 rows, 2 for fla vs torch, --between-factor):
-  median, all rows and each trace    <= max(f x CPU median (all / worst trace), 1e-3)
-  75th percentile, all and per trace <= max(f x CPU 90th percentile (pooled / worst trace), 2e-3)
-  max over rows                      <= max(f x CPU max, 0.05)
-  long sequences: median of each prefill call <= the per-trace 75th-percentile limit
-Why these: per-position errors are heavy-tailed, so a 90th-percentile gate per trace failed ~20% of simulated runs
-at the CPU noise level; these gates failed 0 of 200 there, 2% at 1.5x and 10% at 2x the noise (f = 3), and 10% at
-1x with f = 1.5, hence f = 2 for fla vs torch. Layer 0 (the embedding) must match to 1e-6; any non-finite value
-fails; the attention spot check must be within 2e-2; fla and torch loss within --nll-tol (0.02 nats).
+wrong values on this GPU. This compares every layer with the A100 reference rows (make_gpu_ref.py) and, with
+--mode both, flash-linear-attention against transformers' torch kernels on the same GPU (only the linear-attention
+kernels differ), on real rollouts of 32k tokens and more too; README "Verification gates" summarizes the gates.
 """
 
 import argparse

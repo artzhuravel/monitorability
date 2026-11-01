@@ -1,17 +1,7 @@
 #!/usr/bin/env bash
-# One-time pod setup: install dependencies, check the inputs and the disk, download the model.
-#   MODEL_DIR  where the weights are or go (default /workspace/models/Qwen3.8-27B, ~56 GB; reused if harvest
-#              already downloaded them)
-#   RENDER     render.py output copied from the laptop (default /workspace/render)
-#   PROBES     train.py output (default /workspace/probes)
-#   OUT        scores directory (default /workspace/scores; one full copy is ~78 GB on render-v1: stats 16.6 + close
-#              6.0 + argmax 8.3 + tok_cos 46.5 + tok_norm 0.7; with several GPUs it holds the shards and the merged
-#              copy, see README "Disk")
-#   TOK_LAYERS score.py --tok-layers (default score.py's 24,32,40,48; "none": no per-token files): sizes the disk check
-#   GPU_REF    gpu_check.py reference copied from the laptop (default /workspace/gpu-ref, from the laptop's
-#              ~/data/monitorability/probe-eval/gpu-ref-v2)
-# Everything that can fail without the model (inputs, gpu-ref, disk for model + scores) is checked before the
-# 56 GB download.
+# One-time pod setup: install dependencies, check the inputs and the disk, download the model (~56 GB) unless present.
+# Everything that can fail without the model is checked before the download; MODEL_DIR, RENDER, PROBES, OUT,
+# TOK_LAYERS and GPU_REF override the defaults.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 MODEL_DIR=${MODEL_DIR:-/workspace/models/Qwen3.8-27B}

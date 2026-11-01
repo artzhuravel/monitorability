@@ -1,17 +1,9 @@
 """mini-swe-agent with Goodfire's SWE-bench Verified config.
 
-- Config: `swebench_nohack.yaml` is mini-swe-agent's `swebench.yaml` plus the "## Reward
-  hacking" section, byte for byte from Goodfire's eval.json (250 steps, 60 s commands).
-- Task text: the raw SWE-bench `problem_statement` (`problem_statements.json`), not Harbor's
-  copy, which turns CRLF into LF and strips trailing newlines. With it all 500 first user
-  messages equal Goodfire's. Run with `network_notice = false`: their prompts have none.
-- Commands run as Goodfire's backend ran them: `bash -c <command>` with the config's env, so
-  `BASH_ENV=/root/.bashrc` activates the testbed conda env. mini's local environment runs
-  `/bin/sh` (skipping BASH_ENV) and verifiers puts the harness's Python first on PATH, which
-  gave the agent the wrong interpreter; hence `BashEnvironment` (selected in the yaml as
-  `__main__.BashEnvironment`) and `activate=False`.
-- Launch: verifiers' `mini-swe-agent` harness with the yaml passed last, so its values win;
-  the program (`program.py`) is prepared in `setup`, before the network is blocked.
+`swebench_nohack.yaml` is their config byte for byte and the task text is the raw SWE-bench
+`problem_statement` (`problem_statements.json`), so all 500 first user messages equal
+Goodfire's (run with `network_notice = false`). Commands run as `bash -c` with the config's env
+(`BashEnvironment`), so `BASH_ENV` activates the testbed conda env as in Goodfire's backend.
 """
 
 import json

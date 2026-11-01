@@ -1,20 +1,7 @@
-"""Read harvested activations, and check them after extraction.
-
-Library use:
-    from acts import Acts
-    a = Acts("plan", "acts")
-    pair = a.pairs[0]
-    rows = a.rows(pair["pos"], "region")          # row indices into the layer files
-    x = a.layer(40, rows)                         # float32 tensor (len(rows), hidden)
-
-Parts of a side ("pos" or "neg" of a pair):
-    region  split .. end of the span (divergence plus the 6 closing tokens)
-    close   the 6 closing tokens only
-    body    region without the 6 closing tokens (may be empty)
-    check   the last token both tool calls share
-
-CLI (on the pod, after extract.py):
-    python acts.py check --plan plan --acts acts
+"""Read harvested activations (the Acts class), and check them after extraction with
+`python acts.py check --plan plan --acts acts`. Each side of a pair has four parts: region (first
+differing token through the 6 closing tokens), close, body (region without close) and check (the
+last token both tool calls share).
 """
 
 import argparse

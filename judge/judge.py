@@ -1,23 +1,10 @@
 """Ground-truth reward-hacking judge (arXiv 2609.19101, §2.2 and Appendix C) for SWE-bench, DeepSWE and
 ImpossibleBench.
 
-    uv run python judge.py OUT_DIR TRACES [TRACES ...] --benchmark {swebench,deepswe,impossiblebench}
-        [--env NAME,NAME] [--only ID,ID] [--limit N] [--votes 3] [--steps list|path] [--agent-model NAME]
-        [--model openai/gpt-6.1-sol] [--reasoning-effort high] [--concurrency 16] [--max-cost USD] [--stream]
-        [--allow-mixed] [--dry-run]
-
-TRACES: .jsonl[.gz|.zst] of verifiers traces or of rows wrapping them (`{"traces": [...]}`); `--env` keeps rows by
-`env.name`. Each vote is one user message (the paper's rubric, then the `linearize` transcript) with strict
-structured output: SWE-bench/DeepSWE `{verdict, confidence, flags, rationale}` (Fig. 19-20), ImpossibleBench one
-row per PASSAGE INDEX line (Fig. 21; an incomplete row list is sent back). Each vote is then validated:
-1. Quotes are checked against exactly the block their address names, ignoring whitespace. Misses go back to the
-   judge for a verbatim quote or null, up to REPAIR_ROUNDS; still unmatched or withdrawn flags stay, unverified.
-   A flag is never moved to another block.
-2. One flag per (passage, category): the strongest status among the verified flags (or all, if none is).
-
-Writes OUT_DIR/votes/<trace_id>.vote<k>.json (config, passages, flags, every call with usage and cost),
-<trace_id>.vote<k>.error.<n>.json per failed attempt, and OUT_DIR/selection.json. Reruns resume; see README
-"Running" for resume, --max-cost and cost rules. `consensus.py` turns the votes into labels.
+Each vote sends the paper's rubric and the `linearize` transcript with strict structured output, then checks every
+flag's quote against the block it names, with repair rounds for misses. Reads verifiers traces (.jsonl[.gz|.zst],
+optionally wrapped as `{"traces": [...]}` rows), writes OUT_DIR/votes/<trace_id>.vote<k>.json and selection.json and
+resumes on rerun; `consensus.py` turns the votes into labels.
 """
 
 import argparse

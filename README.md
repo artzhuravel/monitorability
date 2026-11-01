@@ -182,5 +182,6 @@ were run but had not been in git: `rollouts/tools/merge.py` and `harvest/audit/`
 `judge/audit/blind.py` and `judge/audit/auditor_workflow.js` (from the Claude Code session that ran the audit; see
 judge/README.md). With docstrings set aside, its code is AST-identical to da39354 apart from those imports (so
 `--help` texts built from docstrings are shorter); after it, the laptop steps above give the same outputs as at
-da39354 and every test suite gives the counts above. File hashes of the current tree therefore differ from those
+da39354 and every test suite gives the counts above. A later commit shortened module docstrings and header comments
+to 2-3 sentences, moving the details into the component READMEs; it changes no code. File hashes of the current tree therefore differ from those
 recorded in `~/data`; check them against `git show da39354:<file>`.

@@ -1,20 +1,7 @@
 """Build the reference bundle for gpu_check.py from the A100 audit slice (laptop).
 
-    python make_gpu_ref.py --audit ~/data/monitorability/pod-a100-2026-10-24/audit --plan ../harvest/plan \\
-        --out ~/data/monitorability/probe-eval/gpu-ref-v2
-
-Inputs:
-  <audit>/ref_slice.npz, ref_slice.json  the A100 rows (harvest/extract.py, fla kernels, bf16) of 8 short traces
-  <audit>/fidelity/forward_bf16.json     an independent CPU bf16 forward (torch kernels) of 4 of those traces,
-  <audit>/fidelity/mine_bf16_trace*.npy  its per-trace errors and its activations at the stored positions
-  <plan>                                 harvest/plan: traces.jsonl and rows.npz (positions and tokens)
-Output (<out>):
-  ref_acts.npy  uint16 bf16 bits (65, n_rows, 5120), the A100 rows
-  ref.json      traces [{trace, id, input_ids, positions, ref_rows}] and, per layer, the CPU-vs-A100 baseline
-                gpu_check.py gates on: cpu_rel_med / cpu_rel_med_max (median / max over the 4 measured traces of
-                the per-trace median error), cpu_p90 / cpu_p90_max (90th percentile of the per-position error,
-                pooled / worst trace), cpu_rel_max (max per-position error), shift_rel_med (a one-position shift)
-Every cross-check (row ranges, trace ids, positions, tokens) is asserted; the sha256 of both files is printed.
+It writes ref_acts.npy (the A100 rows as bf16 bits) and ref.json (the traces and, per layer, the CPU-vs-A100 error
+baseline that gpu_check.py's gates scale), and asserts every cross-check against the harvest plan.
 """
 
 import argparse

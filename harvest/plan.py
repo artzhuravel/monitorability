@@ -1,24 +1,9 @@
 """Decide which token positions of which traces to harvest (laptop, numpy only).
 
-Reads Goodfire's synthetic data (prepared/records.jsonl, contrasts.json) and writes:
-  traces.jsonl  per trace with positions to harvest: record id, group, split, cell,
-                dataset, input_ids truncated after the last harvested position, row_start, n_rows
-  rows.npz      one row per harvested (trace, position): trace, pos, token;
-                rows of one trace are contiguous and sorted by pos
-  pairs.jsonl   one line per hack/no-hack pair of tool calls
-  meta.json     counts, input hashes, conventions
-
-Pairs: within a group (one task, several versions) each positive (span, cell) key of a
-contrast is paired with the negative key on the same span; with several negatives on that
-span (pl_exploit), the one from the same source (_hidden/_fixture/_reference). A pair
-serving several contrasts is stored once, with the list of contrasts.
-
-Regions: the two tool-call messages are compared from the start of the message; the first
-differing token is the split. Each side's region runs from its split through the end of
-its span and always includes the 6 closing tokens. Tool outputs and later turns are never
-in a region. Each side also stores a check token (the one just before the split), whose
-activations must match between the sides when everything before the split is identical
-(prefix_identical).
+Pairs each hack tool call in Goodfire's synthetic data (prepared/records.jsonl, contrasts.json)
+with its no-hack counterpart on the same span, and stores per side the region from the first
+differing token through the 6 closing tokens plus the check token just before it. Writes
+traces.jsonl, rows.npz, pairs.jsonl and meta.json (README, "The plan").
 """
 
 import argparse

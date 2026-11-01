@@ -1,17 +1,7 @@
 # shellcheck shell=bash
-# Shared by pod/launch.sh and pod/finish.sh (sourced; bash 3.2 compatible, as on macOS).
-#
-# The pod target, as the first argument, in any of these forms:
-#   root@1.2.3.4          root@1.2.3.4:22022          "ssh -p 22022 -i ~/.ssh/key root@1.2.3.4"  (pasted as is)
-# Environment:
-#   PORT       ssh port (same as -p)
-#   SSH_OPTS   extra ssh options (split on spaces), e.g. "-i ~/.ssh/pod_key -J jumphost"
-#   SSH_BIN    ssh program (default ssh; the tests use a fake one)
-#   SSH_MUX    1 (default): one shared connection (ControlMaster) for every command and rsync, so the 1Password agent
-#              is asked once; 0: a new connection each time
-#   WS         the pod's work directory (default /workspace)
-# Options given on the command line or in SSH_OPTS come first, so they win over the defaults below (ssh keeps the
-# first value it sees for each option).
+# Shared by pod/launch.sh and pod/finish.sh (sourced; bash 3.2 compatible, as on macOS): parses the pod target and
+# runs ssh and rsync against it. The target is root@1.2.3.4, root@1.2.3.4:22022 or the provider's whole "ssh ..."
+# command; PORT, SSH_OPTS (extra ssh options), SSH_MUX (1: one shared connection) and WS (/workspace) adjust it.
 
 die() { echo "error: $*" >&2; exit 1; }
 info() { echo "== $*"; }

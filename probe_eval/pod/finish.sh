@@ -1,38 +1,13 @@
 #!/usr/bin/env bash
-# Laptop side, step 2 (README "One-command run"): bring the results back, verify them, port them, and say when the
-# pod can go.
+# Laptop side, step 2 (README "One-command run"): pull the pod's results, verify them against its manifest, run the
+# monitor comparison, pull the steering run and copy everything to Drive. It prints "SAFE TO TERMINATE THE POD" only
+# when every step that ran verified, and a rerun resumes.
 #   pod/finish.sh POD [--wait] [--no-scores] [--no-steer] [--drive-scores] [--no-drive]
-# POD as for pod/launch.sh (pod/remote.sh). Steps:
-#   0. --wait: polls the pod every WAIT_POLL (60) s over the shared connection until DONE, then goes on at once; on
-#      FAILED, or when the pipeline is no longer running without either, it raises a macOS notification (NOTIFY=0:
-#      none), prints the status and exits 2 (FAILED) or 3 (stopped); an unreachable pod is retried (notified once
-#      after WAIT_SSH_ALERT (3) failed polls);
-#   1. the pod's $WS/pipeline/DONE must exist (else: status and exit 1);
-#   2. small results first, in parallel: $WS/selection -> $LOCAL/selection-$TAG; $WS/run-meta (gpu checks, shard logs
-#      and meta, plan, merge log, pipeline markers) and $WS/pipeline -> $LOCAL/pod-run-$TAG; verified against the
-#      pod's sha256 manifest; the headline table (selected probes, evaluation AUROC, timings) is printed;
-#   3. compare_monitor.py compare: the selected probes vs the DeepSeek monitor's operating points (passage TPR at the
-#      monitor's FPR per evaluation set) -> $LOCAL/selection-$TAG/monitor_comparison.{md,json}, printed;
-#   4. the merged scores $WS/scores/merged -> $LOCAL/scores-$TAG (~78 GB on render-v1; the per-token tok_* files
-#      last), refused up front if the laptop disk lacks the room. Files >= PULL_BIG_MB (512) go over PULL_STREAMS
-#      parallel ssh streams (pod/pull.py, resumable), the rest with rsync -S; verified against the manifest, a mismatch
-#      repaired with rsync --inplace and verified again. Files already here at the pod's size are hashed first and
-#      only the missing or differing ones travel, so a rerun does not pull them again (--no-scores: skipped);
-#   4b. the steering run (steer/pod/run_steer.sh, which starts at the same pipeline DONE): --wait waits while
-#      $WS/steer-out/RUNNING names a live run_steer.sh; once $WS/steer-out/DONE exists, $WS/steer-out (and
-#      $WS/steer-out.log) -> $LOCAL/steer-$TAG, verified against its manifest.sha256. A steering run still running
-#      (without --wait), FAILED, stopped or never started is a PROBLEM, so the pod is never called safe without it
-#      (--no-steer: give it up; the banner then says so);
-#   5. copies selection-$TAG, pod-run-$TAG, steer-$TAG (and, only with --drive-scores, scores-$TAG) into
-#      $DRIVE/probe-eval/ and verifies them against the manifest (the scores by size only unless
-#      DRIVE_VERIFY_SCORES=1); Drive's own upload to the cloud is not checked (--no-drive: skipped);
-#   6. prints "SAFE TO TERMINATE THE POD" only when every step that ran verified.
-# Rerunning resumes (rsync and pull.py continue partial files). It refuses to write into $LOCAL/*-$TAG from a
-# different run (another manifest; TAG=v2 or FORCE=1).
-# Environment: DATA (~/data/monitorability), LOCAL ($DATA/probe-eval), TAG (v1), SPLIT_DIR ($LOCAL/split-v1),
-#   MONITOR_DIR ($DATA/monitor-deepseek-v4.1-flash-1017), DRIVE (~/Library/CloudStorage/GoogleDrive-.../My Drive/
-#   monitorability), PULL_STREAMS (16; 1 = rsync only; pull.py staggers its stream starts because the pod's sshd
-#   accepts ~10 handshakes at once), LOCAL_PY (probe_eval/.venv/bin/python), STEER_OUT_POD ($WS/steer-out).
+#   --wait          wait for the pipeline's DONE (exit 2 if it FAILED, 3 if it stopped)
+#   --no-scores     skip the ~78 GB merged scores; --drive-scores: copy them to Drive too
+#   --no-steer      give up the steering run; --no-drive: skip the Drive copy
+# POD as for pod/launch.sh. TAG (v1) names the local folders; another run needs TAG=v2 (or FORCE=1 to overwrite).
+# The other environment variables and their defaults are set below.
 set -euo pipefail
 CODE=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=pod/remote.sh

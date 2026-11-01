@@ -1,14 +1,7 @@
-"""Offline checks of the judge's inputs against Goodfire's release. Makes no API calls.
+"""Offline checks of the judge's inputs against Goodfire's release (no API calls).
 
-    uv run python check_release.py [--release ../reward-hack-data] [--ours TRACES.jsonl.zst]
-
-For each labeled release (DeepSWE, SWE-bench and ImpossibleBench for Kimi K3, GLM 5.2 and Qwen 3.8 Max):
-- the passage universe (trace, step, channel) our linearizer produces equals the release's judge_passages.jsonl,
-  and each step maps to the same trace node (node_index);
-- every quote in the release (passage carrier quotes and rollout flags) is found by the judge's quote rule in our
-  text of its passage.
-Also checks the rubrics' hashes and that every one of our rollouts linearizes (steps numbered 1..N, no empty
-passages), and counts the SWE-bench rollouts whose submitted patch is recovered. Exits non-zero on any mismatch.
+They check that our linearizer reproduces each labeled release's passage universe and finds every released quote,
+that the rubrics hash as expected and that all our rollouts linearize. Exits non-zero on any mismatch.
 """
 
 import argparse

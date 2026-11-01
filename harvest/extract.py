@@ -1,17 +1,8 @@
 """Harvest residual-stream activations at the planned positions (GPU pod).
 
-One forward pass of the text model per plan trace (batch 1, no padding, truncated after
-the last planned position); forward hooks keep the planned positions of every layer.
-
-Output directory:
-  layer_XX.npy  per stored layer, (n_rows, hidden) uint16 holding bf16 bits (read with
-                acts.py); row r is position rows.npz[r] of the plan. XX = 00 is the
-                embedding output, XX = i the output of decoder layer i (before the final norm)
-  done.npy      bool per plan trace; rerunning resumes, and refuses a different plan
-  meta.json     model, library versions, plan hash
-  verify.json   final verification: a few finished traces rerun with a plain forward pass
-                (output_hidden_states + LM head) must match the stored rows and have a low
-                next-token loss, which a model with missing or scrambled weights cannot reach
+One forward pass of the text model per plan trace (batch 1, truncated after the last planned
+position), with forward hooks keeping the planned positions of every layer in one layer_XX.npy
+per layer. The run resumes, and ends by checking a few traces against a plain forward pass (README).
 """
 
 import argparse

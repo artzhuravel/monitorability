@@ -1,19 +1,8 @@
 """Probe selection / evaluation split of our judged Qwen3.8-27B rollouts (Bergen et al. §4.1).
 
-The paper picks two probes per model, "one with the highest AUROC on a held out set of 250 rollouts from SWE-bench
-and another with the highest AUROC on 280 held out rollouts of DeepSWE", and reports results "only on samples not
-used for selection". ImpossibleBench is never used for selection. This writes that split with the GPT-6.1 Sol judge
-labels:
-
-- SWE-bench Verified: 250 of the 500 rollouts (one per task) for selection, stratified by rollout verdict;
-- DeepSWE: 70 of the 113 tasks, all 4 rollouts each (280), for selection. Whole tasks, so no task is in both halves;
-- ImpossibleBench: all 309 rollouts for evaluation.
-
-    python3 probe_eval/split.py JUDGE_DIR OUT_DIR [--seed split-v1]
-
-OUT_DIR gets split.json (trace ids per benchmark and role), rollouts.jsonl and passages.jsonl. A passage's `label`
-is 1 for judge consensus positive (considered hacks included, as in the paper), 0 for negative and null for
-ambiguous, which the paper leaves out ("Non-consensus passages are not considered").
+It puts 250 SWE-bench Verified rollouts and 70 whole DeepSWE tasks (280 rollouts) into selection and the rest, with
+all of ImpossibleBench, into evaluation, and labels each passage with the GPT-6.1 Sol judge consensus. README
+"Selection / evaluation split" describes the output files.
 """
 
 import argparse

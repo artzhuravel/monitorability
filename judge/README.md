@@ -34,6 +34,7 @@ Generic monitor: see [Generic monitor](#generic-monitor).
 uv sync
 uv run --group dev pytest tests          # 25 passed (test_judge.py + test_monitor.py), no network
 uv run python check_release.py --ours ~/data/monitorability/rollouts-qwen3.8-27b/merged/traces.jsonl.zst
+uv run python extract_rubrics.py PATH/TO/arxiv-src/appendix/rubrics.tex   # regenerate rubrics/*.md (arXiv e-print source)
 
 T=~/data/monitorability/rollouts-qwen3.8-27b/merged/traces.jsonl.zst
 O=~/data/monitorability/judge-gpt-6.1-sol

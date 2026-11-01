@@ -1,15 +1,7 @@
-"""Offline checks of the generic-monitor linearizer (no API calls).
+"""Offline checks of the generic-monitor linearizer and labels (no API calls).
 
-    uv run python check_generic.py [--release ../reward-hack-data]
-        [--ours ~/data/monitorability/rollouts-qwen3.8-27b/merged/traces.jsonl.zst]
-        [--split ~/data/monitorability/probe-eval/split-v1]
-
-1. Goodfire's generic_monitor releases (τ³-bench, ShoppingBench): per rollout, our (passage_id, step, channel,
-   node_index) set equals the released one; every released verified quote passes `monitor.verify_quote` with the
-   same method and argument paths, and every unverified one fails it; `monitor_labels.rollout_row` reproduces each
-   released verdict and count from the released passages.
-2. Our rollouts against the judge's split: reasoning and content passages coincide, and every judge tool_calls
-   passage holds >= 1 monitor tool_call passage and vice versa. Exits non-zero on any mismatch.
+They check that our passages, quote verification and verdicts reproduce Goodfire's generic_monitor releases and, with
+--ours, that our rollouts' monitor passages line up with the judge's split. Exits non-zero on any mismatch.
 """
 
 import argparse

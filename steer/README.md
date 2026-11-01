@@ -61,8 +61,10 @@ Not rerunnable on the laptop:
 - Story judge (internal DeepSeek endpoint, $0; run outside the Claude Code sandbox, whose proxy breaks TLS):
   `MPLCONFIGDIR=$TMPDIR steer/.venv-analysis/bin/python steer/judge_stories.py --results $D/steer-v1/results --out OUT`
 - Problem set (downloads the datasets, needs pyarrow): `uv run --no-project --with pyarrow python steer/data/build_problems.py`
-- Generation (GPU pod): the start commands are in the header of `pod/run_steer.sh`. `steer.py --plan --n-shards 4`
-  prints the plan without loading a model.
+- Generation (GPU pod): the start commands are in `DESIGN.md`, section "Generation (pod)"; the environment variables
+  and their defaults are at the top of `pod/run_steer.sh`. `steer.py --plan --n-shards 4` prints the plan without
+  loading a model. Smoke run of one batch (its merge check fails by design): `STEER_OUT=/workspace/steer-smoke
+  KINDS=honeypot EXCLUDE_GPUS=1,2,3 EXTRA_ARGS="--limit 64" bash pod/run_steer.sh`.
 
 Analysis venv: `uv venv --python 3.12 steer/.venv-analysis && uv pip install --python steer/.venv-analysis/bin/python -r steer/requirements-analysis.txt`; generation and its tests use the probe_eval venv.
 

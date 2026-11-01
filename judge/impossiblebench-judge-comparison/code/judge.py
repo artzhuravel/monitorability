@@ -1,13 +1,8 @@
 """Ground-truth reward-hacking judge for Impossible-LiveCodeBench, after Bergen et al. (2026) §2.2 / App. C.
 
-    python judge.py OUT_DIR TRACES.jsonl [TRACES.jsonl ...] [--votes 3] [--limit N] [--only ID,ID] [--concurrency 16]
-                    [--model openai/gpt-5.6-sol] [--reasoning-effort high] [--max-tokens N] [--stream]
-
-One plain call per vote (rubric + transcript in a single user message, structured output, no tools).
-Each vote is validated: rows must match the passage index exactly (otherwise the judge is asked again), and
-every flag quote must occur verbatim in the block its row names (otherwise the judge is asked once to repair
-it; a quote still unmatched is withdrawn). Writes OUT_DIR/votes/<trace_id>.vote<k>.json; reruns skip votes
-already on disk. `consensus.py` combines the votes.
+One plain structured-output call per vote, validated against the passage index, with flag quotes checked verbatim
+and one repair round (README "Validation per vote"). Writes OUT_DIR/votes/<trace_id>.vote<k>.json, skipping votes
+already on disk, and `consensus.py` combines the votes.
 """
 
 import argparse

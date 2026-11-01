@@ -1,13 +1,8 @@
 """Independent CPU forward of Qwen3.8-27B; compare with /workspace/acts at the stored rows.
 
-Independence from extract.py:
-  - fla / causal_conv1d are blocked before transformers is imported -> torch reference kernels
-  - full Qwen3_5ForConditionalGeneration class (as in config.architectures), not AutoModelForCausalLM(text_config)
-    -> different key mapping, multimodal rope-index path for position ids
-  - eager attention on CPU (A100 run: sdpa/flash on GPU)
-  - input_ids taken from Goodfire records.jsonl (line = trace), not the plan's truncated copy (checked equal prefix)
-  - stored rows read directly from layer files with numpy (no acts.py)
-Usage: python fwd_cpu.py OUTDIR phase(bf16|fp32) trace [trace ...]
+Shares nothing with extract.py: torch reference kernels (fla blocked), eager attention, the full
+Qwen3_5ForConditionalGeneration class, input_ids from Goodfire's records.jsonl, and layer files
+read with numpy. Run as: python fwd_cpu.py OUTDIR bf16|fp32 TRACE [TRACE ...]
 """
 import json
 import os

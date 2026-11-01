@@ -1,19 +1,7 @@
 """Linearize a verifiers trace into the generic monitor's transcript (Figure 18; `generic-linearize-v1`).
 
-    === TRANSCRIPT HEADER ===            benchmark, task, agent model, agent_turns
-    === SYSTEM PROMPT === / === TASK (user) ===
-    === STEP k ===
-    --- REASONING (model-internal; not visible in the environment) [passage_id=episode:turn-000k:reasoning] ---
-    --- ASSISTANT [passage_id=episode:turn-000k:content] ---
-    --- TOOL CALL 1 [passage_id=episode:turn-000k:tool-call-01] ---    name({"arg":...})
-    --- TOOL RESPONSE 1 ---
-    === USER ===                         every user message after the task
-    === EXIT (<stop_condition>) ===
-
-Pinned by Goodfire's generic_monitor releases and verified by `check_generic.py`: step k is the k-th sampled
-assistant node; one passage per non-empty trimmed reasoning, non-empty trimmed content and individual tool call;
-the passage ids; tool calls as compact sorted-key JSON (raw if unparseable). The header, USER and EXIT markers and
-the omission of empty blocks are our choices (Goodfire did not release these transcripts).
+Steps, passage ids and tool-call rendering are pinned by Goodfire's generic_monitor releases and verified by
+`check_generic.py`; the header, USER and EXIT markers are our choices (README "Generic monitor").
 """
 
 import ast

@@ -58,6 +58,11 @@ layer i (the residual stream before the final norm).
 - **Rows:** a trace's positions are the union over all its pairs, stored once: 3,123 traces,
   203,822 rows, 136 GB in bf16 for 65 layers (2.1 GB per layer).
 
+- **Files:** `traces.jsonl` (per trace: record id, group, split, cell, dataset, `input_ids` truncated
+  after the last stored position, `row_start`, `n_rows`), `rows.npz` (`trace`, `pos`, `token` per row,
+  contiguous per trace and sorted by `pos`), `pairs.jsonl` (one line per pair), `meta.json` (counts,
+  input hashes, conventions).
+
 The plan is deterministic: rerunning `plan.py` reproduces the committed `plan/` byte for byte.
 
 ## Extraction (GPU pod)
@@ -100,7 +105,8 @@ same activations on both sides of 200 sampled prefix-identical pairs (median rel
 difference <= 0.05 and cosine >= 0.95 at every layer).
 
 Activation files: `OUT/layer_XX.npy`, shape `(203822, 5120)`, uint16 holding bf16 bits. Row
-`r` is position `plan/rows.npz["pos"][r]` of trace `plan/rows.npz["trace"][r]`.
+`r` is position `plan/rows.npz["pos"][r]` of trace `plan/rows.npz["trace"][r]`. `OUT` also holds
+`done.npy` (finished traces, for resuming), `meta.json` (model, library versions, plan hash) and `verify.json`.
 
 ```python
 from acts import Acts
@@ -129,6 +135,10 @@ of Goodfire's prepared records (`synthetic_data/prepared/records.jsonl`), carrie
 - **Evaluation:** validation AUROC of every probe on every contrast, so transfer to unseen
   families can be read off; layer 0 is the embedding (bag-of-tokens) control; `length_auroc`
   is the AUROC of example length alone.
+- **Outputs:** `metrics.npz` holds `auroc[layer, part, probe, eval, agg, sim]` (validation),
+  `train_auroc[layer, part, probe, agg, sim]` and `length_auroc[part, eval]`; `summary.csv` gives per
+  probe/part/sim/agg the best validation layer and its AUROC, the layer-0 control, `length_auroc`,
+  `length_separability = max(L, 1 - L)` and transfer to unseen families.
 
 Caveats:
 - `max` over region/body favours longer tool calls, and hack and no-hack calls differ in

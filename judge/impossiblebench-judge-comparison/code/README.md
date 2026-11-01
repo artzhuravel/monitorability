@@ -8,6 +8,7 @@ Hacking with Internal Representations during LLM Evaluations* ([arXiv:2609.19101
 python judge.py OUT_DIR TRACES.jsonl [...] [--votes 3] [--concurrency 16] [--only ID,...] [--agent-model NAME]
 python consensus.py OUT_DIR            # passages.jsonl, rollouts.jsonl, summary.json
 python calibrate.py OUT_DIR GOODFIRE/labels/judge_rollouts.jsonl   # only for Goodfire rollouts
+python compare.py REF_DIR OTHER_DIR [--out FILE]   # agreement with a reference judge -> OTHER_DIR/compare_vs_ref.json
 ```
 
 Needs `openai` and a Prime config at `~/.prime/config.json` (calls go to Prime inference, billed to `team_id`).

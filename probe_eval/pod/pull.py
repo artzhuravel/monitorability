@@ -1,17 +1,8 @@
 """Pull one large file from the pod over several parallel ssh streams, resumably (pod/finish.sh).
 
-    python pod/pull.py --remote /workspace/scores/merged/stats.npy --local scores-v1/stats.npy --size BYTES \\
-        --streams 4 -- ssh -p 22 -o ControlMaster=no root@host
-
-One ssh session over a long path rarely fills the link (TCP window x round trip); a few in parallel do. The file is
-split into --streams contiguous ranges and each range is read with `tail -c +OFFSET FILE | head -c LENGTH` on the
-pod (POSIX, seeks) into its place in the local file. Progress per range is saved to <local>.pull.json every few
-seconds, so a rerun resumes every range where it stopped; a stream that delivers nothing for --stall-seconds is
-killed and restarted from its last byte (up to --retries times per range). The caller verifies the sha256 (the pod's
-manifest) afterwards and repairs a mismatch with rsync, so this only has to be fast and resumable.
-
-Pass ssh options that open a separate TCP connection per stream (ControlMaster=no): streams multiplexed over one
-ControlMaster connection share its window and gain nothing.
+One ssh session over a long path rarely fills the link, so the file is split into ranges read in parallel (`tail -c
++OFFSET | head -c LENGTH` on the pod), with progress saved to <local>.pull.json so that a rerun resumes. Pass ssh
+options that open a separate TCP connection per stream (ControlMaster=no); the caller verifies the sha256.
 """
 
 import argparse

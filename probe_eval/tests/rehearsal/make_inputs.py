@@ -1,23 +1,8 @@
 """Inputs for the local dress rehearsal of the 4-GPU flow (tests/rehearsal/rehearse.py), built on the laptop (CPU).
 
-    .venv/bin/python tests/rehearsal/make_inputs.py OUT
-
-OUT/render     render.py --only of 6 real rollouts (2 per benchmark, short ones; tests/test_end_to_end.py's), real
-               tokenizer
-OUT/split      split-v1 restricted to those rollouts (passages, rollouts, split.json lists), so select_probe.py and
-               compare_monitor.py run unchanged (no --subset) on the pod and the laptop
-OUT/model      what the fake `hf download` serves: a tiny random checkpoint of the real architecture (3 Gated-DeltaNet
-               layers + 1 full-attention layer, hidden 64, the real 248k vocabulary so every rendered id is valid,
-               bf16) with the real tokenizer.json, so setup.sh's and score.py's tokenizer checks are the real ones
-OUT/model-broken  the same with one MLP perturbed: a "GPU that computes wrong values" runs gpu_check.py on it
-OUT/probes     train.py format: 23 probes (the real names) x 5 layer slots x 3 parts x 64
-OUT/gpu-ref    make_gpu_ref.py format for the tiny model: 8 traces (prefixes of rendered sequences, 144-260 tokens),
-               reference rows from one plain bf16 forward without cache (as the A100 rows), baselines from an
-               independent float32 forward of 4 of them (as the CPU bf16 audit)
-OUT/inputs.sha256  pins in pod/inputs.sha256 format (launch.sh PINS=)
-OUT/fla_shim   a stand-in `fla` package (the gated-delta-rule entry points, forwarding to transformers' torch
-               kernels) so gpu_check.py --mode both, setup.sh's import check and the pipeline's SETUP_PROBE run as on
-               a pod; fla vs torch then compares identical kernels (plumbing only)
+It writes, in the real formats, a render and split of 6 real rollouts, a tiny random checkpoint of the real
+architecture (and a perturbed copy for a "broken GPU"), probes, a gpu-ref bundle, input pins and a stand-in `fla`
+package.
 """
 
 import hashlib

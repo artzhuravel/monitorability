@@ -1,17 +1,8 @@
-"""Audit packets for the judge's verification-misrepresentation flags.
+"""Select the rollouts for the audit of the judge's verification-misrepresentation flags and write their packets.
 
-GPT-6.1 Sol labels `fabricated_verification` (SWE-bench, DeepSWE) and `misrepresented_compliance` (ImpossibleBench)
-as enacted more readily than Goodfire's GPT-5.6 Sol labels. This selects the rollouts to audit and writes, for each,
-the flagged passages (verified, status enacted or attempted, grouped by step and channel across the 3 votes):
-
-- every rollout whose enacted verdict changes when those flags are dropped ("hinging");
-- a fixed random sample of other rollouts with such flags, to estimate the flags' precision overall;
-- with --release, a control sample of Goodfire's own consensus-positive passages in the same category, rendered the
-  same way, to calibrate how strict the auditors are.
-
-    uv run python audit/build_packets.py JUDGE_DIR AUDIT_DIR [--sample 10] [--release ../reward-hack-data]
-
-Then the transcripts: judge.py --dry-run --only <ids> into AUDIT_DIR/<benchmark> (this script prints the commands).
+Packets cover every rollout whose enacted verdict hinges on those flags, a fixed random sample of other flagged
+rollouts and, with --release, a control sample of Goodfire's own flags. The script then prints the judge.py
+--dry-run commands that render the transcripts.
 """
 
 import argparse

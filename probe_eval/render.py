@@ -1,39 +1,8 @@
 """Re-render Qwen3.8-27B's judged rollouts into the token sequences the probes are scored on (laptop, no model).
 
-    python render.py TRACES SPLIT_DIR OUT_DIR [--tokenizer Qwen/Qwen3.8-27B] [--only ID,ID] [--limit N]
-        [--workers 8] [--verify-calls 3] [--unfaithful-deficit 20]
-
-TRACES is the merged rollouts file; SPLIT_DIR is split.py's output. The rollouts came from hosted inference, so
-nodes carry no token ids: every sequence is rendered with the tokenizer's chat template (default options: reasoning
-effort xhigh, past reasoning kept) and tokenized. Tool-call arguments are json.loads'ed; tools are given in OpenAI
-form with every JSON key sorted, because the serving stack re-serialized requests that way (unsorted, every
-ImpossibleBench prompt is 7 tokens off the reported size). README "Rendering" has the checks and their results.
-
-- Sequences: one per forward pass. The final path carries the passages of its nodes; an assistant node off it
-  (output-limit / malformed-call responses, every sampled ImpossibleBench node) gets its own sequence, its root
-  path. prefix_seq / prefix_len give the prefix shared with an earlier sequence, for score.py's cache reuse.
-- Passages are located structurally: `layout` mirrors the template in Python with character spans, must equal
-  apply_chat_template exactly, and spans map to tokens through the offsets (a straddling token counts as inside).
-  The passage universe must equal both the judge linearizer's and the split's for every rollout.
-- Checks: every call's rendered prompt size against usage (prompt_tokens + cached_input_tokens), some calls also
-  rendered on their own id for id; every generated turn against usage.completion_tokens. A tool_calls passage
-  whose call was recorded as '{}' (the harness could not parse it) and renders >= --unfaithful-deficit tokens short,
-  or whose invalid-JSON arguments were repaired (see `arguments`), is listed as unfaithful; select_probe.py leaves
-  those out.
-
-Output directory:
-  tokens.npy       int32, all sequences' token ids concatenated
-  sequences.jsonl  {seq, trace_id, benchmark, offset, length, kind (main|branch), node (branch: its last node),
-                   prefix_seq, prefix_len}; ids = tokens[offset:offset+length]
-  passages.jsonl   one row per passage, split passages.jsonl order: {trace_id, node_index, channel, seq, start, end,
-                   close_start, close_end}; half-open token spans relative to the sequence start. start:end is the
-                   reasoning inside <think>, the content, or for tool_calls the first '<tool_call>' through the last
-                   '</tool_call>'; close_start:close_end (tool_calls only) is the last call's
-                   '</function>\\n</tool_call><|im_end|>' (CLOSE_IDS, as in harvest/plan.py)
-  checks.jsonl     one row per model call: rendered vs reported prompt and completion tokens (diff, completion_diff),
-                   seq, prefix_ok (the sequence's ids at the turn equal the generation prompt's), independent
-  meta.json        tokenizer and template sha256, inputs, counts, token-length stats per benchmark, check summaries,
-                   repaired_arguments, completion_checks, completion_deficits, unfaithful_passages
+The rollouts came from hosted inference without token ids, so every sequence is rendered with the model's chat
+template, each passage is located as a token span, and every call is checked against the reported token counts.
+README "Rendering" describes the method and the checks, and the render-v1 paragraph the output files.
 """
 
 import argparse

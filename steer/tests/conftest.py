@@ -1,10 +1,7 @@
 """Fixtures: a tiny random checkpoint of the Qwen3.8-27B architecture with the real tokenizer, and fake probes.
 
-The checkpoint is saved like the real one (Qwen3_5ForConditionalGeneration with a tiny vision tower, text_config),
-so steer.load_model takes the real path (text model only, vision weights skipped). 8 decoder layers (6 Gated-DeltaNet,
-2 full attention), hidden 64, the real 248,320-token vocabulary so the real chat template and tokenizer work.
-Steering layers for the tiny model: honeypot L = 6 (after a linear-attention layer), story L = 4 (after a full-
-attention layer).
+The checkpoint is saved like the real one, so steer.load_model takes the real path; it has 8 decoder layers (6
+Gated-DeltaNet, 2 full attention), hidden size 64, the real vocabulary, and steering layers 6 (honeypot) and 4 (story).
 """
 
 import json

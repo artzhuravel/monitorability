@@ -1,31 +1,9 @@
-"""Train difference-of-means probes on harvested activations and evaluate them.
+"""Train difference-of-means probes on harvested activations and evaluate them (Bergen et al., eq. 1).
 
-For every contrast, layer and token set ("part") fits v = mean(hack) - mean(no-hack) on
-the train split (Bergen et al., eq. 1) and scores a token by <v, x_t> (dot) or by its
-cosine with v (cos). An example is one side of a pair (one tool call of one trace); its
-score is the mean or max of its token scores.
-
-Parts: close (the 6 tokens closing the tool call, the paper's readout span), region (first
-differing token through close), body (region without close). In a pooled contrast, a
-no-hack call paired with several hacks is one example whose tokens are the union of its regions.
-
-Contrasts: the 18 of contrasts.json, plus pl_all (the four families pl_suite, pl_validator,
-pl_scorefile, pl_acquire pooled) and lofo_<fam> (all but one family; evaluated on pl_<fam>).
-
-Weighting: "example" averages each example's tokens first, then examples; "token" averages
-all tokens (eq. 1). The two agree on close.
-
-Outputs (--out):
-  probes.npy   float32 (probe, layer, part, hidden): the vectors v
-  metrics.npz  auroc[layer, part, probe, eval, agg, sim] (validation),
-               train_auroc[layer, part, probe, agg, sim] (own contrast),
-               length_auroc[part, eval] (example length alone), plus axis labels
-  summary.csv  per probe/part/sim/agg: best validation layer and its AUROC, the layer-0
-               control (blank for close), length_auroc and length_separability =
-               max(L, 1 - L), and transfer to families the probe never trained on
-  meta.json
-
-    python train.py --plan plan --acts /workspace/acts --out probes
+For every contrast (plus pl_all and lofo_<family>), layer and token set (close, region, body) it
+fits v = mean(hack) - mean(no-hack) on the train split and scores each tool call by the mean or
+max of <v, x> or cos(v, x) over its tokens. Writes probes.npy, metrics.npz, summary.csv and
+meta.json to --out (README, "Probes").
 """
 
 import argparse

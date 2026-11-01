@@ -1,13 +1,9 @@
 """Test the one-command run: pod/pipeline.sh, launch.sh, finish.sh, remote.sh, pull.py, pipeline_check.py.
 
-Everything runs locally: a "pod" is a temporary WS directory and `ssh` is a fake that runs the remote command here
-(rsync goes through it too). nvidia-smi, tmux, setup.sh and run_multi.sh are fakes; the fake run_multi.sh simulates
-shard logs, done.npy and verify.json, and on request failing GPU checks, a failing smoke verification or reuse check,
-a crashing shard and a merge that drops a per-token file. merge_shards.py, select_probe.py and compare_monitor.py are
-the real ones, on the synthetic dataset of tests/test_select.py. Also: shellcheck on every pod script and on the
-scripts they send to the pod.
-
-    .venv/bin/python -m pytest tests/test_pod_pipeline.py
+Everything runs locally: a "pod" is a temporary directory, and ssh, nvidia-smi, tmux, setup.sh and run_multi.sh are
+fakes that can simulate failing GPUs, verifications and shards. merge_shards.py, select_probe.py and
+compare_monitor.py are the real ones, on the synthetic dataset of tests/test_select.py, and shellcheck runs on every
+pod script.
 """
 
 import hashlib

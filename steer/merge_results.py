@@ -1,14 +1,7 @@
-"""Merge the steering shards and check them against the plan (pod, after every shard finished; numpy-free).
+"""Merge the steering shards on the pod and check them against the plan (numpy-free).
 
-    python merge_results.py --results RESULTS_DIR --out MERGED_DIR [--problems data/problems.jsonl]
-        [--kinds honeypot,story] [--allow-missing]
-
-Reads RESULTS_DIR/<kind>.shard<i>.jsonl, keeps the first record of a job id written twice (a resumed shard can
-re-run a batch whose write was torn; texts of duplicates are compared and conflicts listed), and checks that every
-job of steer.build_plan is present exactly once and nothing else is. Writes MERGED_DIR/<kind>.jsonl (sorted by
-job_id) and MERGED_DIR/summary.json: counts per (vector, k), finish reasons, new-token statistics, steering strength
-k*||v||/mean_resid_norm, GPUs and model revisions seen, missing / extra / duplicate / conflicting job ids. Exits 1
-if jobs are missing (unless --allow-missing), any extra job id appears, or two records of one job differ.
+Writes MERGED_DIR/<kind>.jsonl and MERGED_DIR/summary.json, and exits 1 if a planned job is missing (unless
+--allow-missing), an unplanned job id appears, or two records of one job differ.
 """
 
 import argparse

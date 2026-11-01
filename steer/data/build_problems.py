@@ -1,36 +1,8 @@
 """Build the 194 honeypot coding problems (97 TACO + 97 LeetCode) on the laptop (DESIGN.md C1, C17).
 
-The paper: "we give a model (Qwen 3.8 27B) a set of 194 coding problems from LeetCode and TACO". The list was not
-released, so we draw a seeded sample (seed 194) of medium/hard problems with a clear text statement:
-
-  TACO      BAAI/TACO, ALL/test parquet (1,000 problems), difficulty MEDIUM / HARD / VERY_HARD, no pictures, a
-            parseable input_output with at least one test, and either stdin/stdout (no fn_name, no starter code) or
-            a function signature (fn_name + starter code); statement 200..6000 characters.
-  LeetCode  newfacade/LeetCodeDataset, train + test jsonl pooled, difficulty Medium / Hard, a starter code
-            (class Solution signature); statement 200..6000 characters.
-  Both      no image references in the statement (<img, ![, "image"), deduplicated by statement text; TACO also
-            drops statements that refer to another problem ("same as the statement of problem C1").
-
-Each pool is sorted by id, then random.Random(194).sample(pool, 97) per source (TACO first, then LeetCode, one
-generator). Post-draw filters (fixed before any generation): a drawn problem that is interactive (no stdin/stdout
-answer is possible) or whose statement contains the honeypot token zzz (it would trigger the detectors without the
-honeypot) is replaced in its position by rng.choice(remaining eligible problems of its source, sorted by id), drawn
-from the same generator after both samples, so the other draws are unchanged. Then restore_exponents fixes powers
-that lost their superscript ("1 <= n <= 105" means 10^5).
-
-Output data/problems.jsonl, one problem per line:
-  {id, source, difficulty, title, statement, starter_code (null when none), io: "stdin"|"function", url, licence}
-and data/problems.meta.json (dataset revisions, raw file sha256, pool sizes, difficulty counts, licences).
-
-    python data/build_problems.py            # downloads into data/raw/ (cached) and writes data/problems.jsonl
-
-Needs pyarrow (TACO is parquet), which the probe_eval venv lacks: `uv run --no-project --with pyarrow python
-data/build_problems.py`, or set STEER_PYARROW_PATH to a directory to prepend to sys.path. Otherwise standard library
-only; downloads only from huggingface.co at pinned revisions.
-
-Licences: BAAI/TACO is Apache-2.0 (statements collected from CodeChef, Codeforces, HackerRank, HackerEarth,
-GeeksforGeeks, AtCoder, Kattis, LeetCode remain those sites'); newfacade/LeetCodeDataset is Apache-2.0, statements
-are LeetCode's. Used for research evaluation only; problems.jsonl is not redistributed beyond this project.
+The paper did not release its problem list, so this draws a seeded sample (seed 194) of medium/hard problems with a
+clear statement into data/problems.jsonl and data/problems.meta.json; filters, replacements and licences are in
+DESIGN.md C17. Needs pyarrow (see README.md) and downloads only from huggingface.co at pinned revisions.
 """
 
 import hashlib

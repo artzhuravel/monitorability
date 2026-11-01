@@ -1,37 +1,8 @@
 #!/usr/bin/env bash
 # The whole pod side, unattended (README "One-command run"); pod/launch.sh starts it in tmux session "probe".
-# Stages, in order:
-#   setup      pod/setup.sh, retried after the SETUP_RETRY_SLEEP pauses, all attempts within SETUP_TIMEOUT_MIN
-#   gpu_check  run_multi.sh check: gpu_check.py on every GPU at once, each killed after CHECK_TIMEOUT_MIN
-#   smoke      run --limit SMOKE_LIMIT (with verification), then run_multi.sh reuse-check: score.py --reuse-check on
-#              every shard's GPU at once (prefix reuse vs scoring from scratch)
-#   longest    run --limit 1 --longest-first --verify 0 (peak memory; measured tok/s and ETA -> throughput.json)
-#   full       run (every remaining sequence, then verification)
-#   merge      run_multi.sh merge (merge_shards.py)
-#   select     select_probe.py + compare_monitor.py export, on the pod CPU
-#   manifest   sha256 of every output file -> MANIFEST.sha256, then DONE
-# Markers in $P: <stage>.log; <stage>.ok (times, notes) or <stage>.failed (why, log tail); timings.tsv; FAILED (stage
-# and why: the first failure stops the pipeline, never a silent continuation); WARNINGS; status.txt and progress.log
-# (run_multi.sh status every STATUS_EVERY s while shards run). A rerun (pod/launch.sh again, or this script) skips the
-# .ok stages and resumes at the failed or interrupted one: shards still running from an earlier invocation are
-# waited for, not restarted; a smoke stage whose shards ended unseen is judged from the shard logs.
-# GPUs: a GPU that fails gpu_check (or times out) gets no shard. The pipeline goes on if at least MIN_GPUS passed
-# (default: all checked GPUs but one, e.g. 3 of 4; fewer would bill all four for 2-4x the wall time) and records it in
-# WARNINGS and gpu_check.ok. EXCLUDE_GPUS (run_multi.sh) leaves a known-bad GPU out. In the full run a shard that dies
-# is restarted (it resumes) up to MAX_RESTARTS times; a shard whose log is silent for STALL_MINUTES stops all shards
-# (resumable) and fails the stage.
-# Environment (defaults): WS (/workspace), PIPELINE_DIR ($WS/pipeline), SPLIT ($WS/split), SELECTION ($WS/selection),
-#   RUNMETA ($WS/run-meta), SMOKE_LIMIT (8), REUSE_CHECK_K (3 trees per shard; 0 skips the check, with a warning),
-#   REUSE_CHECK_TIMEOUT_MIN (90 per shard; the whole check is killed 10 min later), TOK_LAYERS (score.py
-#   --tok-layers; default score.py's), VERIFY_FACTOR (score.py --verify-factor for the verify and reuse-check gates;
-#   default score.py's 1.0), MIN_GPUS (auto: GPUs checked - 1, at least 1), MAX_RESTARTS (2), STALL_MINUTES (60),
-#   POLL_SECONDS (30), STATUS_EVERY (600), COST_PER_HOUR (11, for the ETA's cost), SETUP_TIMEOUT_MIN (120; 0 = none;
-#   needs coreutils timeout), SETUP_RETRY_SLEEP ("30 120"), CHECK_TIMEOUT_MIN (120 per GPU; the whole check is killed
-#   15 min later), SETUP_PROBE ("import torch, fla": run with $PY at every start; if it fails, setup.ok is dropped and
-#   setup runs again, e.g. after a container restart wiped $HOME); MODEL_DIR, RENDER, PROBES, GPU_REF, OUT/SHARDS,
-#   MERGED, CHUNK, CHECK_MODE, CHECK_ARGS, EXCLUDE_GPUS as in setup.sh / run_multi.sh.
-# Caches go to the volume, not $HOME (often a small container disk, wiped by a restart): UV_CACHE_DIR,
-# UV_PYTHON_INSTALL_DIR, HF_HOME under $WS/.cache; hf-xet's chunk cache is off (one download, nothing to dedupe).
+# It runs the stages setup, gpu_check, smoke, longest, full, merge, select and manifest, leaves <stage>.ok or
+# <stage>.failed in $PIPELINE_DIR, stops at the first failure and resumes there when rerun. The environment
+# variables it reads and their defaults are set at the top of the script.
 set -uo pipefail  # no -e: every failure is handled and reported by run_stage
 cd "$(dirname "$0")/.." || exit 1
 CODE=$PWD

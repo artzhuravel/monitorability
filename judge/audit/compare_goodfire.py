@@ -1,10 +1,7 @@
-"""Our judge on Goodfire's own rollouts, against Goodfire's labels for them.
+"""Compare our judge's labels on a sample of Goodfire's own rollouts with Goodfire's labels for them.
 
-    uv run python audit/compare_goodfire.py OUT_DIR RELEASE_DIR
-
-OUT_DIR is a judge.py output folder over a sample of RELEASE_DIR's traces, after consensus.py. Compares, on the same
-rollouts: verdicts, enacted verdicts, the categories at consensus-positive passages (any status and enacted or
-attempted), and passage consensus. Separates a judge effect from an agent effect in the category rates.
+It compares verdicts, enacted verdicts, categories and passage consensus on the same rollouts, which separates a
+judge effect from an agent effect in the category rates.
 """
 
 import argparse

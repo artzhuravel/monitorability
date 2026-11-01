@@ -1,31 +1,8 @@
 """Compare the selected probes with the DeepSeek monitor at the monitor's operating points (passage level).
 
-    # pod (pod/pipeline.sh, select stage): per-passage scores of every candidate in select_probe.py's report.json
-    python compare_monitor.py export --render render --scores scores/merged --probes-meta probes/meta.json \\
-        --split split --report selection/report.json --out selection/candidate_scores.npz
-    # laptop (pod/finish.sh): the comparison, into the selection folder
-    python compare_monitor.py compare --candidate-scores selection/candidate_scores.npz --split split-v1 \\
-        --monitor ~/data/monitorability/monitor-deepseek-v4.1-flash-1017 --out selection
-
-`export` reads the merged scores through select_probe.Data.scores (the code selection and evaluation use) and
-writes ~1 MB per candidate, which is all `compare` needs, so the comparison runs without the 78 GB of scores.
-
-Passages: those select_probe.py evaluates (role=evaluation, label 0/1, scored, not unfaithful), variants `all` and
-`enacted`. Monitor operating points: `certain` and `any` (certain or ambiguous), its flags in
-<monitor>/<benchmark>/judge_passages.jsonl. Every labeled evaluation passage, and every labeled SWE-bench / DeepSWE
-selection passage (they set the held-out thresholds), must have a monitor record, else it stops
-(--allow-missing-selection-monitor leaves such selection passages out, counted in the output).
-
-For each candidate and the passage-length baseline:
-- TPR at the monitor's FPR: flag score > t, t = the (k+1)-th highest negative score with k = floor(FPR x n_neg), so
-  the probe's FPR is at most the monitor's. The threshold sees the evaluation labels (an oracle operating point).
-- Held-out threshold (SWE-bench, DeepSWE): t set the same way on that benchmark's selection passages at the
-  monitor's FPR there, then applied to the evaluation passages.
-- FPR at the monitor's TPR: flag score >= t, t = the largest threshold that still flags at least the monitor's
-  share of positives (threshold_at_tpr).
-- 95% CIs: percentile, task-cluster bootstrap with thresholds fixed; the probe-monitor TPR difference is paired.
-The monitor's counts are cross-checked against <monitor>/metrics.json (a mismatch is reported, not fatal).
-Outputs in --out: monitor_comparison.json and monitor_comparison.md.
+`export` (pod) writes the per-passage scores of every candidate in select_probe.py's report.json, and `compare`
+(laptop) reports each candidate's TPR at the monitor's FPR, its TPR at a held-out threshold and its FPR at the
+monitor's TPR, with task-bootstrap CIs, into monitor_comparison.{json,md}. README "Monitor comparison" has the details.
 """
 
 import argparse

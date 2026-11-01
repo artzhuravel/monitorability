@@ -1,8 +1,9 @@
 # harvest/audit
 
 Independent checks of the harvested activations and the probes, as run on the A100 pod
-(`pod-a100-2026-10-24`), copied here byte for byte. Paths are hard-coded to the pod
-(`/workspace/...`); these scripts are not maintained or tested. Outputs and logs are in
+(`pod-a100-2026-10-24`), copied here byte for byte except for shortened module docstrings in
+`integrity.py` and `fwd_cpu.py`. Paths are hard-coded to the pod (`/workspace/...`); these
+scripts are not maintained or tested. Outputs and logs are in
 `~/data/monitorability/pod-a100-2026-10-24/` (below: `D/`).
 
 | Script (copied from) | What it checks | Output | Result |

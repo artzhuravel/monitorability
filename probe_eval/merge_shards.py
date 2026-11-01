@@ -1,29 +1,8 @@
 """Merge the output directories of `score.py --shard I --n-shards N` into one scores directory; report progress.
 
-    python merge_shards.py --render render --out scores shard_0 shard_1 shard_2 shard_3 [--allow-partial]
-                           [--allow-unverified] [--mode auto|copy|in-place]
-    python merge_shards.py --status [--render render] shard_0 shard_1 shard_2 shard_3
-    python merge_shards.py --finished shard_2          # exit 0 if that shard is fully scored and verified
-
-The merged directory has the format of a single-process score.py run (README "Scoring rollouts"); its meta.json
-"shard" is {index 0, n_shards 1}, so score.py can resume it as one process, "merged_from" keeps every shard's
-provenance and "history" every shard's (re)starts. The merge refuses unless:
-- every shard comes from this render, the same probes, model, weights, dtype, library versions, prefix reuse and
-  shard plan (--chunk may differ: the stats do not depend on it), each shard index at most once;
-- the shards' sequences are disjoint and every render sequence is done in exactly one shard;
-- the per-shard index files equal the render's and every array has the expected shape and dtype;
-- every shard's verify.json says ok and describes its current done.npy (done_sha256), so a smoke run's leftover
-  verification never counts;
-- every copied row is finite and was written (an unwritten row of a sparse file reads 0), argmax offsets lie inside
-  their passage, and every token's tok_norm is > 0.
---allow-partial merges what is done (bad or missing sequences are left not done, for score.py to redo);
---allow-unverified merges unverified shards (merged verify.json ok false). Rows are copied in blocks through
-memory maps, spot-checked afterwards, into <out>.merging, renamed to --out only when complete.
-
---mode copy writes new dense arrays; in-place moves the arrays of the shard with the most passage tokens into the
-merged directory and copies the others' rows into them (less disk; the move is undone if the merge fails); auto
-(default) copies if the free disk allows. --status prints per shard: sequences and FLOPs done, the last progress
-line of <shard dir>.log with its age, a FLOP-weighted ETA and errors seen in the log.
+The merged directory has the format of a single-process score.py run. The merge refuses shards of different inputs or
+settings, overlapping or incomplete shards, and unverified or stale ones (unless --allow-partial / --allow-unverified);
+--status prints per-shard progress and an ETA, and --finished exits 0 when a shard is fully scored and verified.
 """
 
 import argparse
