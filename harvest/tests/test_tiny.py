@@ -1,9 +1,5 @@
-"""End-to-end test on CPU with a tiny random model of the Qwen3.8-27B architecture.
-
-Builds a few-layer Qwen3_5ForConditionalGeneration from the real config, saves it
-as a checkpoint with the real key layout, plans two task groups from the real
-data, runs extract.py (interrupted, then resumed) and compares every stored row
-with output_hidden_states from a plain forward pass over the full trace.
+"""End-to-end on CPU: plan + extract.py (interrupted, resumed) with a tiny random Qwen3.8-27B-architecture
+model; every stored row must match output_hidden_states of a plain forward pass over the full trace.
 
     uv run python tests/test_tiny.py
 """

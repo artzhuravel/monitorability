@@ -3,6 +3,8 @@ gpu_check.py / score.py / merge_shards.py / select_probe.py / compare_monitor.py
 pods on this Mac (tests/rehearsal/fakes.py), with a tiny model of the real architecture on 6 real rollouts
 (tests/rehearsal/make_inputs.py) and the real DeepSeek monitor labels. Nothing touches ~/data (read only) or the
 real Google Drive folder. Needs tmux; run outside a sandbox that forbids unix sockets (tmux's).
+It last passed before finish.sh gained the steering step (4b); its finish.sh calls pass no --no-steer and the fake
+pods have no steer-out/, so as written finish ends "NOT safe". tests/test_pod_pipeline.py covers step 4b.
 
     .venv/bin/python tests/rehearsal/rehearse.py [--root DIR] [--only clean|faulty]   # ~25 min on a laptop CPU
 

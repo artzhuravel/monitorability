@@ -1,18 +1,8 @@
-"""End to end on real rollouts with a tiny random model (CPU): render.py -> score.py -> select_probe.py.
+"""End to end on 6 real rollouts with a tiny random model of the real architecture and vocabulary (CPU, ~1 min).
 
-Six real rollouts (two per benchmark, short ones, both roles of SWE-bench and DeepSWE, ImpossibleBench with its
-branch sequences) are rendered with the real tokenizer; a tiny random checkpoint of the real architecture (3
-Gated-DeltaNet layers + 1 full-attention layer, the real vocabulary so every real token id is valid) and fake probes
-in train.py's format are scored twice:
-
-- chunk 64 with prefix reuse (branches continue from their parent's rewound cache), interrupted and resumed,
-  with the final verification against one plain forward pass;
-- chunk >= every sequence with --no-reuse: one plain chunk per sequence;
-
-and the two must give the same stats. select_probe.py then runs on the scores with the real split restricted to
-the rendered rollouts, and its numbers are checked against direct computation. ~1 minute.
-
-    .venv/bin/python -m pytest tests/test_end_to_end.py -q
+render.py -> score.py twice (chunk 64 with prefix reuse, interrupted, resumed and verified; one plain chunk per
+sequence with --no-reuse), which must give the same stats -> select_probe.py on the real split restricted to these
+rollouts, checked against direct computation.
 """
 
 import json

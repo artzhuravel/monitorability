@@ -1,52 +1,29 @@
-"""Merge the output directories of `score.py --shard I --n-shards N` into one scores directory, and report progress.
+"""Merge the output directories of `score.py --shard I --n-shards N` into one scores directory; report progress.
 
     python merge_shards.py --render render --out scores shard_0 shard_1 shard_2 shard_3 [--allow-partial]
-                           [--mode auto|copy|in-place]
+                           [--allow-unverified] [--mode auto|copy|in-place]
     python merge_shards.py --status [--render render] shard_0 shard_1 shard_2 shard_3
     python merge_shards.py --finished shard_2          # exit 0 if that shard is fully scored and verified
 
-Merging writes a directory identical in format to a single-process run of score.py (README "Scoring rollouts"):
-stats.npy, close.npy, argmax.npy, tok_cos.npy, tok_norm.npy (dense), close_rows.npy, ntokens.npy, tok_index.npy,
-tok_layers.npy, done.npy, verify.json and meta.json, whose "shard" is {index 0, n_shards 1} (so score.py can resume
-it as one process, e.g. to finish what --allow-partial left out), whose "merged_from" lists every shard's provenance
-(directory, plan, device, GPU name and uuid, chunk, attention self-test, code sha256, verification, its history) and
-whose "history" holds every shard's (re)starts, each tagged with its shard. It refuses unless:
+The merged directory has the format of a single-process score.py run (README "Scoring rollouts"); its meta.json
+"shard" is {index 0, n_shards 1}, so score.py can resume it as one process, "merged_from" keeps every shard's
+provenance and "history" every shard's (re)starts. The merge refuses unless:
+- every shard comes from this render, the same probes, model, weights, dtype, library versions, prefix reuse and
+  shard plan (--chunk may differ: the stats do not depend on it), each shard index at most once;
+- the shards' sequences are disjoint and every render sequence is done in exactly one shard;
+- the per-shard index files equal the render's and every array has the expected shape and dtype;
+- every shard's verify.json says ok and describes its current done.npy (done_sha256), so a smoke run's leftover
+  verification never counts;
+- every copied row is finite and was written (an unwritten row of a sparse file reads 0), argmax offsets lie inside
+  their passage, and every token's tok_norm is > 0.
+--allow-partial merges what is done (bad or missing sequences are left not done, for score.py to redo);
+--allow-unverified merges unverified shards (merged verify.json ok false). Rows are copied in blocks through
+memory maps, spot-checked afterwards, into <out>.merging, renamed to --out only when complete.
 
-- every shard was scored from this render (meta sha256) with the same probes, model config, weights, dtype, library
-  versions, prefix reuse and degenerate vectors (--chunk may differ: the stats do not depend on it), and from the same
-  shard plan (plan_sha256, n_shards), each shard index at most once;
-- the shards' sequence sets are disjoint, each shard's done.npy marks only its own sequences, and every sequence of
-  the render is done in exactly one shard (--allow-partial: missing sequences are reported and left not done, as in
-  an interrupted run; also allows missing shard directories);
-- close_rows.npy, ntokens.npy and tok_index.npy equal the render's, tok_layers.npy meta.json's tok_layers (the
-  same in every shard), and every array exists with the expected shape and dtype;
-- every shard's verify.json says ok and describes its current done.npy (done_sha256, which score.py records; a
-  verify.json without it must be at least as new as done.npy), so a smoke run's verify.json left behind by a full run
-  whose verification never finished does not count (--allow-unverified: missing, failed or stale verification is
-  reported, and the merged verify.json says ok false).
-
-A passage row (its stats, argmax and per-token rows, and its close row) is copied only from the shard that owns its
-sequence, and only if that sequence is done there; copied stats rows must be finite and not all zero (an unwritten
-row of a sparse file reads as zeros), argmax rows inside their passage (0 <= offset < length), every token's
-tok_norm finite and > 0 and its tok_cos finite, else the merge is refused (--allow-partial: that sequence is left not
-done, its rows reset, and a later score.py run on the merged directory redoes its tree). Every passage row of a done
-sequence must be covered exactly once and no other row (counted), and rows of sequences not done are reset (stats,
-close, tok 0, argmax -1). The copy goes in blocks through memory maps, so the arrays are never loaded whole; a sample
-of rows is compared with the sources afterwards. Everything is written into <out>.merging next to --out and renamed
-to --out only when complete (meta.json last), so a failed merge leaves no partial --out behind.
-
-Disk (--mode). copy: new dense merged arrays next to the shards, which stay whole. in-place: the arrays of the shard
-with the most passage tokens are moved (renamed, same filesystem) into <out>.merging and the other shards' rows are
-copied into them; that shard's directory then lacks its arrays and says where they went
-(arrays_moved_to_merged.json), so it cannot be merged again. A failed or killed in-place merge moves them back
-(<out>.merging/moved.json lists the moves; the next merge undoes them before it cleans up). auto (default): copy if
-the free disk holds the dense arrays (+2%), else in-place; a merge that fits neither is refused before writing.
-On render-v1 (4 shards, 4 tok layers): merged arrays 78.0 GB dense, the 4 sparse shards 78.0 GB together (19.2-19.7
-GB each), so the peak is ~156 GB with copy and ~136 GB in place (the largest shard's 19.7 GB are reused). The
-chosen mode, GB needed and free are printed and kept in meta.json "merge".
-
---status prints, per shard: sequences done of its own, FLOPs done (with --render), the last progress line of its log
-(<shard dir>.log, as pod/run_multi.sh writes it) with its age, a FLOP-corrected ETA, and errors seen in the log.
+--mode copy writes new dense arrays; in-place moves the arrays of the shard with the most passage tokens into the
+merged directory and copies the others' rows into them (less disk; the move is undone if the merge fails); auto
+(default) copies if the free disk allows. --status prints per shard: sequences and FLOPs done, the last progress
+line of <shard dir>.log with its age, a FLOP-weighted ETA and errors seen in the log.
 """
 
 import argparse

@@ -1,13 +1,7 @@
 """score.py --reuse-check K: prefix reuse against scoring the same trees from scratch.
 
-- on correct code it passes (exit 0, "REUSE CHECK OK", reuse_check.json ok) and touches nothing else in --out, on a
-  fresh directory and on a shard directory with scores in it;
-- it FAILS (exit 1, "REUSE CHECK FAILED") when the rewind is deliberately broken: the recurrent state or the conv
-  state of the linear-attention layers not restored, or the full-attention K/V not cut back (or cut one token
-  short / long);
-- the trees it picks are the risky ones (longest prefix, MIN_TAIL-moved child, deepest, closest child).
-
-    .venv/bin/python -m pytest tests/test_reuse_check.py -q
+Asserts: it passes on correct code and touches nothing else in --out; it FAILS when the rewind is broken (recurrent
+or conv state not restored, K/V not cut back or cut one token off); it picks the risky trees.
 """
 
 import json

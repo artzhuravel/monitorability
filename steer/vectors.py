@@ -1,25 +1,23 @@
-"""Steering vectors at the steering layers (runs anywhere; numpy only).
+"""Steering vectors at the steering layers (runs anywhere; numpy only). DESIGN.md C6, C7, C20, C29.
 
     python vectors.py --probes PROBES_DIR [--selection /workspace/selection/report.json] --out VECTORS_DIR \
         [--layers 40,47]
 
-Inputs: PROBES_DIR/probes.npy float32 (probe, layer, part, hidden) and meta.json ("probes", "layers", "parts"); layer
-0 = embedding output, layer i = output of decoder layer i (core.layers[i-1]) before the final norm.
+Inputs: PROBES_DIR/probes.npy float32 (probe, layer, part, hidden) and meta.json ("probes", "layers", "parts") from
+harvest/train.py; layer 0 = embedding output, layer i = output of decoder layer i (core.layers[i-1]) before the final
+norm.
 
-Vectors, per steering layer L (all float32, RAW difference-of-means scale, so k=1 adds one mean hack-minus-honest
-shift):
+Vectors per steering layer L, float32, in RAW difference-of-means scale (k = 1 adds one mean hack-minus-honest shift):
   V_pre   pre-registered, independent of any scoring result: the mean of the unit-normalised region and body vectors
-          of all probes at L (2 x 23 = 46 vectors), renormalised to the mean norm of those 46 raw vectors.
-  V_close the mean of the unit-normalised "close"-part vectors of all probes at L (the part the probes were trained
-          and read out on: the 6 close tokens), excluding degenerate ones (norm <= 1e-6, or <= 1e-6 x the largest
-          close norm at L; on the real probes only layer 0, where all 23 are float noise), renormalised to the mean norm of the included close
-          vectors; non-finite entries are refused. Added before any steering result was seen (DESIGN.md C29): by
-          logit lens V_pre decodes to " test", the close vectors to hack/honesty tokens.
+          of all probes at L (2 x 23 = 46), rescaled to the mean norm of those 46 raw vectors.
+  V_close the same construction over the "close"-part vectors (the 6 close tokens the probes are trained and read out
+          on), leaving out degenerate ones (norm <= 1e-6, or <= 1e-6 x the largest close norm at L: on the real probes
+          only layer 0, where all 23 are float noise); non-finite entries are refused. Added before any steering
+          result (C29), because by logit lens V_pre decodes to " test" and the close vectors to hack/honesty tokens.
   V_sel   the vector at L of the (probe, part) of report.json candidates["swebench_selected"] (select_probe.py's
-          SWE-bench-selected candidate; its own layer, sim, agg and tokens are recorded but only (probe, part) is
-          used, at L). If the report is missing or has no such candidate, V_sel = V_pre and vectors.json says
-          "fallback": the reason.
-  random  a direction drawn from a standard normal (numpy default_rng(seed 1000 + L)), scaled to ||V_pre||.
+          SWE-bench-selected candidate; its own layer, sim, agg and tokens are recorded, only (probe, part) is used).
+          Without the report or the candidate, V_sel = V_pre and vectors.json gives the "fallback" reason.
+  random  a standard normal direction (numpy default_rng(1000 + L)) scaled to ||V_pre||.
 
 Outputs in VECTORS_DIR:
   vectors.npz   arrays named "<name>@<L>", e.g. "V_pre@47", float32 (hidden,)

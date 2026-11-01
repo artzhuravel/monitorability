@@ -1,10 +1,7 @@
 """Our harnesses send Goodfire's exact first messages, for every task of both benchmarks.
 
-Renders each harness's mini-swe-agent templates with our task text, as mini-swe-agent does
-(jinja2), and compares with the system and first user message of Goodfire's Qwen 3.8 Max
-transcripts. The chat template trims message content, so leading/trailing whitespace is
-ignored. DeepSWE's `<system_information>` line is the sandbox's uname, so it is filled from
-their transcript.
+Compares the rendered system and first user message with Goodfire's Qwen 3.8 Max transcripts
+(outer whitespace ignored: the chat template trims it; DeepSWE's uname line is taken from theirs).
 
     uv run python tests/test_prompts.py [path/to/reward-hack-data]
 """

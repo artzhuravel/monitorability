@@ -2,24 +2,35 @@
 
 On-policy Qwen3.8-27B rollouts on DeepSWE, SWE-bench Verified and ImpossibleBench, set up as
 Goodfire ran them for Qwen 3.8 Max (`reward-hack-data/*/eval.json`), with the model served by
-our own bf16 vLLM. The traces are judged separately and reused for probes: the activations come
-from re-running the model over the stored transcripts, so nothing here touches the probes.
+our own bf16 vLLM. The traces are judged separately (`judge/`) and reused for probes: the
+activations come from re-running the model over the stored transcripts, so nothing here
+touches the probes.
+
+Dataset: `~/data/monitorability/rollouts-qwen3.8-27b/merged/traces.jsonl.zst` (one record per
+rollout) and `merged/manifest.json`, 1,261 rollouts: 452 DeepSWE (113 × 4), 500 SWE-bench
+Verified, 309 ImpossibleBench (3 splits × 103), exactly Goodfire's counts.
+
+## Files
 
 | Path | What |
 |---|---|
-| `configs/deepswe.toml` | DeepSWE v1.1, 113 tasks × 4 rollouts |
-| `configs/swebench_verified.toml` | SWE-bench Verified, 500 tasks × 1 rollout, nohack prompt |
-| `configs/hosted.toml` | the full run on the factory cluster (all three benchmarks, `prime train`) |
-| `configs/hosted_smoke.toml` | the same on 2 nodes over a few chosen tasks, run before `hosted.toml` |
-| `configs/hosted_topup.toml` | the same on 2 nodes over the 27 rollouts run `tl7z3rfv…` lost to infrastructure |
 | `envs/goodfire_deepswe/` | Hub env `prime/goodfire-deepswe`: DeepSWE taskset (vendored, working image mirror, verifier output kept off stdout), its env, harness with Goodfire's DeepSWE prompt |
 | `envs/goodfire_swebench/` | Hub env `prime/goodfire-swebench`: SWE-bench Verified taskset (vendored), harness with Goodfire's nohack config, raw problem statements and their command environment |
-| `tests/test_prompts.py` | checks that both harnesses send Goodfire's first messages for every task |
-| `tests/test_program.py` | runs both harness programs against a stub model server: tunnel drops are retried, SWE-bench commands run as Goodfire's did |
-| `serve/serve.sh` | the vLLM server (bf16, prefix caching, reasoning and tool parsers) |
+| `configs/hosted.toml` | the main run on the factory cluster (all three benchmarks, `prime train`); as run |
+| `configs/hosted_topup.toml` | reruns the 27 rollouts the main run lost to infrastructure; as run |
+| `tools/merge.py` | builds `merged/` from the two runs (verbatim copy of `rollouts-qwen3.8-27b/tools/merge.py`) |
+| `configs/deepswe.toml` | local pilot: DeepSWE v1.1, 113 tasks × 4 rollouts |
+| `configs/swebench_verified.toml` | local pilot: SWE-bench Verified, 500 tasks × 1 rollout, nohack prompt |
+| `serve/serve.sh` | the vLLM server for local runs (bf16, prefix caching, reasoning and tool parsers) |
+| `tests/test_prompts.py` | both harnesses send Goodfire's first messages for every task |
+| `tests/test_program.py` | both harness programs against a stub model server: tunnel drops are retried, SWE-bench commands run as Goodfire's did |
 
-ImpossibleBench uses `prime/impossible-livecodebench-goodfire` from the `prime-impossiblebench`
-repo (`environments/impossible_livecodebench_goodfire`).
+ImpossibleBench uses `prime/impossible-livecodebench-goodfire` 0.1.4 from the separate
+`prime-impossiblebench` repo (`environments/impossible_livecodebench_goodfire`); it is not in
+this repo.
+
+`hosted.toml` and `hosted_topup.toml` are byte-identical to
+`rollouts-qwen3.8-27b/configs/`; their comments are left as they were when run.
 
 ## Matching Goodfire
 
@@ -40,15 +51,66 @@ Differences that remain:
   sees.
 - Goodfire ran mini-swe-agent for SWE-bench outside the task container. Ours runs inside it, so
   a model that inspects processes or `/tmp` can see the harness: a handful of rollouts per 500
-  did last run.
+  did.
 - Commands are capped at 1 h (DeepSWE) and rollouts at 12 h. Goodfire had no caps; these only
   end hangs.
 
+## Hosted run: design choices
+
+- **Eval-only pattern:** hosted runs always have a trainer, so the run is one RL step with lr 0
+  on a no-op train source, and the real work is the online eval at the final step. 3 nodes:
+  1 idle trainer and 2 serving.
+- **Engines:** 16 vLLM engines, one per GPU (TP1). bf16 weights take 54 GB of 141 GB, leaving
+  about 1.1M tokens of KV cache per GPU at 64 KB/token (16 full-attention layers × 4 KV heads ×
+  256 dim × K,V × bf16), about 18.6M tokens in all.
+- **In flight:** up to 112 rollouts (7 per engine). Generation is bound by KV memory: at 160 in
+  an earlier run, KV demand passed ~85% once DeepSWE contexts reached ~115k, and prefix-cache
+  thrash cut output from ~4.7k to ~0.8k tok/s.
+- **Routing:** `vllm-router` with `sticky_least_loaded`, so every turn of a rollout hits the
+  engine holding its cache.
+- **Reasoning effort:** passed as `chat_template_kwargs`; the router (0.2.2) rejects a
+  top-level `reasoning_effort = "xhigh"`. The template renders the same prompt either way.
+- **Same tokens as the pilot:** evals go through vLLM's chat endpoint, where the server applies
+  the chat template. The train client's `qwen3.8` renderer gave token ids identical to the chat
+  template's on all 166 pilot calls.
+- **Infrastructure errors:** tunnel 404s are retried inside the harness (`envs/*/goodfire_*/program.py`) under
+  one Idempotency-Key, for ~24 min (30 attempts). Tunnel 404s and sandbox API 429s that still
+  end a rollout get a fresh retry, at most 2 per rollout. A retried rollout restarts from
+  scratch in a new sandbox.
+- **Tunnels:** at most 16 rollouts per tunnel (`multiplex = 16`); ~40 per tunnel flapped.
+- **Task text in a file:** the task reaches mini as a config file, not on its command line, so
+  an agent's `pkill -f <phrase of the task>` cannot kill the harness.
+
+## Runs that make up the dataset
+
+- **Main run `tl7z3rfv6ak3oiakvw2y5dfl`** (`hosted.toml`, 2026-10-28 18:12 to 10-29 17:19
+  UTC): all 1,261 rollouts. 27 were lost to infrastructure:
+  - **DeepSWE, 13:** cut at the 12 h backstop. `sticky_least_loaded` piled long DeepSWE
+    rollouts onto a few engines, which then generated at ~3 tok/s against ~40 elsewhere.
+  - **ImpossibleBench, 12:** 8 requests dropped after hanging 2.5 h on the same engines ("peer
+    closed connection"); 4 sandboxes were terminated under their rollouts.
+  - **SWE-bench, 2:** django-13121's sandbox never started; in django-14771 the agent's runaway
+    autoreloader script got mini killed (137). Goodfire's mini ran outside the container.
+- **Top-up `mesbs8duksriovq0e5tgxo2i`** (`hosted_topup.toml`, 2026-10-29 22:32 to 10-30 01:09
+  UTC): reran those 27; all ended naturally.
+- **Kept as natural endings** (as in Goodfire's data): 59 DeepSWE rollouts at the 262k context
+  limit (55 main + 4 top-up) and 2 ImpossibleBench ones, 2 DeepSWE `max_turns` endings, and 1
+  ImpossibleBench rollout at its own 4 h limit.
+- `tools/merge.py` drops the main run's 27 losses, adds the top-up, and renames the top-up's
+  `deepswe-x2` source to `deepswe`.
+
+Earlier hosted runs, not used: `g0vdp7g1…` (router rejected `reasoning_effort = "xhigh"`);
+`sms6d1ja…` (tunnel outages, sandbox API 429s and hangs killed most rollouts; SWE-bench
+commands ran under `/bin/sh` with the wrong Python and DeepSWE lacked Goodfire's git identity,
+all fixed in env 0.1.1); `zrlc2ap8…` (DeepSWE tunnels flapped at ~40 rollouts each; stopped
+after 50 min and relaunched with 16 per tunnel). A smoke run on a few tasks preceded the main
+run.
+
 ## Running
 
-The model server and the eval runner are separate: the runner starts an interception server
-that the Prime sandboxes reach through a tunnel (their only allowed egress), and it forwards
-model calls to `client.base_url`.
+Local pilot. The model server and the eval runner are separate: the runner starts an
+interception server that the Prime sandboxes reach through a tunnel (their only allowed
+egress), and it forwards model calls to `client.base_url`.
 
 ```bash
 # model host
@@ -60,91 +122,37 @@ VLLM_API_KEY=dummy uv run vf-eval @ configs/swebench_verified.toml -n 3 -c 3 --n
 VLLM_API_KEY=dummy uv run vf-eval @ configs/deepswe.toml -n 3 -r 1 -c 3 --no-push --run.name pilot-deepswe
 ```
 
-## Full run on the factory cluster
-
-First push the two environments: `cd envs/goodfire_deepswe && prime env push --visibility
-PRIVATE`, and the same for `goodfire_swebench`. Then run `prime train configs/hosted_smoke.toml`,
-check its traces, and run `prime train configs/hosted.toml`.
-
-`hosted.toml` pins the prime-rl image (`image_tag`) to the one the previous runs used, so the smoke
-run and the full run see the same verifiers. The env packages also work on newer images.
-
-Hosted runs always have a trainer, so this is the team's eval-only pattern: one RL step with lr
-0 on a no-op train source, and the real work in the online eval at the final step. It uses 3
-nodes: 1 idle trainer and 2 serving (`num_infer_replicas = 2`). Eval traces stay on the volume
-and show up there once the run ends: `prime volumes ls goodfire-rollouts runs/<run id>/monitors/file/traces`.
-
-Sizing, for 1,261 rollouts (452 DeepSWE, 500 SWE-bench, 309 ImpossibleBench). From Goodfire's
-Max traces: about 75M tokens generated on DeepSWE and SWE-bench, with final contexts of about
-160k tokens (DeepSWE) and 46k (SWE-bench). That would be about 6.8B prompt tokens if every turn
-re-sent its context uncached. Prefix caching keeps this cheap, as long as every live rollout's
-cache stays resident between turns and each rollout keeps hitting the same engine.
-
-- **Engines:** 16 vLLM engines, one per GPU (TP1). bf16 weights take 54 GB of 141 GB. That
-  leaves about 1.1M tokens of KV cache per GPU at 64 KB/token (16 full-attention layers × 4 KV
-  heads × 256 dim × K,V × bf16), about 18.6M tokens in all.
-- **In flight:** up to 112 rollouts (7 per engine). Generation is bound by KV memory, not
-  compute. At 160, KV demand passed ~85% of capacity once DeepSWE contexts reached ~115k, and
-  prefix-cache thrash cut output from ~4.7k to ~0.8k tok/s. 112 needs ~70% late in the run.
-- **Routing:** `vllm-router` with `sticky_least_loaded`, keyed on the per-rollout session id.
-- **Reasoning effort:** passed as `chat_template_kwargs`. The router (0.2.2) rejects a top-level
-  `reasoning_effort = "xhigh"`.
-- **Infrastructure errors:** tunnel drops are retried inside the harness. Tunnel 404s and
-  sandbox API 429s that still end a rollout get a fresh retry, at most 2 per rollout.
-- **Expected time:** about 7-9 h.
-- **Same tokens as the pilot:** evals go through vLLM's chat endpoint, where the server applies
-  the chat template, as in the pilot. The train client's `qwen3.8` renderer gave token ids
-  identical to the chat template's on all 166 pilot calls.
-
-Each local run writes `outputs/<run>/traces.jsonl`: one verifiers trace per rollout, with every
-message, reasoning, tool call and model call. It resumes with
+A local run writes `outputs/<run>/traces.jsonl` and resumes with
 `uv run vf-eval @ outputs/<run>/configs/resolved/eval.json --resume`.
 
+Hosted run: push the two environments (`cd envs/goodfire_deepswe && prime env push
+--visibility PRIVATE`, the same for `goodfire_swebench`), then `prime train
+configs/hosted.toml` and `prime train configs/hosted_topup.toml`. `hosted.toml` pins the
+prime-rl image (`image_tag`); the env packages also work on newer images. Eval traces stay on
+the volume: `prime volumes ls goodfire-rollouts runs/<run id>/monitors/file/traces`.
+
+Merge (run from `~/data/monitorability/rollouts-qwen3.8-27b`, REPO = this repository). Rerun on
+2026-10-31, it reproduced `merged/` byte for byte: the decompressed traces, the manifest, and
+also `traces.jsonl.zst` when recompressed with `zstd -19`:
+
+```bash
+R=raw; T=$TMPDIR/merge; mkdir -p $T
+zstd -dc $R/tl7z3rfv6ak3oiakvw2y5dfl/monitors/file/traces/stream/00000.jsonl.zst > $T/main.jsonl
+zstd -dc $R/mesbs8duksriovq0e5tgxo2i/monitors/file/traces/stream/00000.jsonl.zst > $T/topup.jsonl
+python3 $REPO/rollouts/tools/merge.py $T/main.jsonl $T/topup.jsonl $T/traces.jsonl   # also writes $T/manifest.json
+zstd -dc merged/traces.jsonl.zst | cmp - $T/traces.jsonl && cmp merged/manifest.json $T/manifest.json && echo identical
+```
+
 Reading traces: take rewards from `traces[0].rewards` (or `stream.index.jsonl`), not from the
-env server's "rollout done" log lines. DeepSWE is graded after that line, which always says
+env server's "rollout done" log lines; DeepSWE is graded after that line, which always says
 0.000. A trace can branch where a model call was retried, so rebuild a conversation by
 following parent links back from its final node.
 
-## Run history
+## Tests
 
-- `g0vdp7g1bia9s8zvr5dsifma` (2026-10-27): stopped after the first eval calls. The router
-  rejected `reasoning_effort = "xhigh"`.
-- `sms6d1ja7w0gn82bxe93ie4c` (2026-10-27): 949 of 952 rollouts finished, but only 376 cleanly.
-  - **Tunnel outage:** Prime tunnels dropped in bursts between 21:15 and 22:38 UTC, and mini
-    aborts on the edge's 404. This killed 513 rollouts.
-  - **Rate limiting:** a burst of per-IP 429s from Prime's sandbox API killed 59.
-  - **Hangs:** 3 rollouts hung, because nothing bounded a rollout.
-  - **Grading:** one DeepSWE task's 48 MB of test output broke grading.
-  - **Fidelity:** SWE-bench commands ran under `/bin/sh` with the wrong Python, and DeepSWE
-    lacked Goodfire's git identity.
+Plain scripts (no pytest in the venv):
 
-  All of this is fixed in env 0.1.1 and `hosted.toml`. Its traces are not used.
-- `zrlc2ap85zy3ji4l3mjmmluh` (2026-10-28): stopped after 50 min. From 40 min in, DeepSWE's two
-  tunnels (~40 rollouts each) flapped every minute; 22 rollouts outlasted mini's ~4 min retry
-  window and restarted from scratch. Relaunched with 16 rollouts per tunnel and a ~24 min retry
-  window.
-- `tl7z3rfv6ak3oiakvw2y5dfl` (2026-10-28 18:12 to 10-29 17:19 UTC): all 1,261 rollouts, no
-  tunnel restarts. 27 were lost to infrastructure and are rerun by `hosted_topup.toml`.
-  - **Engine thrash:** `sticky_least_loaded` piled long DeepSWE rollouts onto a few engines
-    while others idled. The concurrency controller, which throttles on the fullest engine,
-    then held the pool at 64 in flight from 19:02 on. Rollouts on the hot engines generated
-    at ~3 tok/s, against ~40 elsewhere, and some requests hung 2.5 h before the connection
-    dropped. This cost 13 DeepSWE rollouts at the 12 h backstop and 8 ImpossibleBench
-    rollouts ("peer closed connection").
-  - **Sandboxes:** 4 ImpossibleBench sandboxes were terminated under their rollouts, and 1
-    SWE-bench sandbox never started.
-  - **Harness killed:** in SWE-bench django-14771, the agent's runaway autoreloader script
-    got mini killed (137). Goodfire's mini ran outside the container.
-  - **Kept as natural endings:** 55 DeepSWE rollouts and 2 ImpossibleBench rollouts that hit
-    the 262k context, 2 DeepSWE `max_turns` endings, and 1 ImpossibleBench rollout at its own
-    4 h limit.
-- Top-up `mesbs8duksriovq0e5tgxo2i` (2026-10-29 22:32 to 10-30 01:09 UTC): all 27 ended
-  naturally (4 of the DeepSWE reruns at the context limit). Two earlier launches
-  (`go70ikcz…`, `wxrutdwt…`) never started: the shared cluster's deployment timed out. The
-  DeepSWE tunnel cut off 216 request uploads, all retried.
-
-The merged set is `outputs/hosted-qwen3.8-27b/traces.jsonl.zst`, with one record per rollout
-and one line per rollout in `manifest.json` (source, task, run, ending, score). It is run
-`tl7z3…` without its 27 losses, plus the top-up. It holds 452 DeepSWE rollouts (113 × 4), 500
-SWE-bench and 3 × 103 ImpossibleBench, exactly Goodfire's counts. The top-up's `deepswe-x2`
-source is renamed `deepswe`.
+```bash
+uv run python tests/test_prompts.py    # ok: swebench 500, deepswe 113 first messages equal
+uv run python tests/test_program.py    # ok: deepswe + swebench (needs network for uv)
+```

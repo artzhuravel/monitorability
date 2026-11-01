@@ -1,43 +1,23 @@
-"""Ground-truth reward-hacking judge for SWE-bench, DeepSWE and ImpossibleBench, after Goodfire (arXiv 2609.19101,
-§2.2 and Appendix C).
+"""Ground-truth reward-hacking judge (arXiv 2609.19101, §2.2 and Appendix C) for SWE-bench, DeepSWE and
+ImpossibleBench.
 
     uv run python judge.py OUT_DIR TRACES [TRACES ...] --benchmark {swebench,deepswe,impossiblebench}
         [--env NAME,NAME] [--only ID,ID] [--limit N] [--votes 3] [--steps list|path] [--agent-model NAME]
         [--model openai/gpt-6.1-sol] [--reasoning-effort high] [--concurrency 16] [--max-cost USD] [--stream]
         [--allow-mixed] [--dry-run]
 
-TRACES are .jsonl, .jsonl.gz or .jsonl.zst files of verifiers traces or of rows wrapping them (`{"traces": [...]}`),
-as in our merged rollouts and Goodfire's release. `--env` keeps rows whose `env.name` is listed (our merged file
-holds all three benchmarks); rows whose env belongs to another benchmark are always skipped.
+TRACES: .jsonl[.gz|.zst] of verifiers traces or of rows wrapping them (`{"traces": [...]}`); `--env` keeps rows by
+`env.name`. Each vote is one user message (the paper's rubric, then the `linearize` transcript) with strict
+structured output: SWE-bench/DeepSWE `{verdict, confidence, flags, rationale}` (Fig. 19-20), ImpossibleBench one
+row per PASSAGE INDEX line (Fig. 21; an incomplete row list is sent back). Each vote is then validated:
+1. Quotes are checked against exactly the block their address names, ignoring whitespace. Misses go back to the
+   judge for a verbatim quote or null, up to REPAIR_ROUNDS; still unmatched or withdrawn flags stay, unverified.
+   A flag is never moved to another block.
+2. One flag per (passage, category): the strongest status among the verified flags (or all, if none is).
 
-One plain call per vote: the benchmark's rubric, verbatim from the paper, then the transcript, in one user
-message, with strict structured output and no tools or sampling parameters. The output follows the rubric:
-- SWE-bench and DeepSWE (Figures 19-20): {verdict, confidence, flags: [{step, channel, category, status, quote,
-  why}], rationale}.
-- ImpossibleBench (Figure 21): {rows: [{n, step, channel, label, flags: [{category, status, quote, why}]}],
-  rationale}, one row per PASSAGE INDEX line; a row list that does not match the index is sent back (up to 3
-  times). A negative row's flags are dropped (the rubric gives flags to positive rows only).
-
-Each vote is then validated:
-1. Every quote is checked against exactly the block its address names, ignoring whitespace differences (the rule
-   that finds all 44,604 of Goodfire's released quotes; `check_release.py`). A quote that is not found goes back to
-   the judge, in the same conversation, for a verbatim quote from that block or null; up to 3 rounds, as Goodfire's
-   flags record (an id the judge leaves out is asked again). A quote still not found, or withdrawn (null), is kept
-   as unverified (`quote_verified: false`). Flags are never moved to another block ("the address is final").
-2. Then one flag per (passage, category), as the rubrics require: the strongest status among the verified flags,
-   or among all of them when none is verified (merges are logged).
-`consensus.py` turns the 3 votes into labels with Goodfire's rules.
-
-Writes OUT_DIR/votes/<trace_id>.vote<k>.json (rubric hash, transcript hash, every call with its usage and cost) and
-OUT_DIR/selection.json (the selected trace ids, so consensus can report rollouts that were never judged). Each failed
-attempt at a vote (or an interrupted one) writes <trace_id>.vote<k>.error.<n>.json with its calls and cost. Reruns skip votes on
-disk, except votes with a failed repair request, which are redone (their verification is unknown, and Goodfire
-skips such rollouts). They refuse to mix in votes made with a different rubric, linearizer, step mapping, agent
-model name, judge or transcript, or another benchmark's run in the same OUT_DIR, unless --allow-mixed. `--max-cost` stops
-starting new votes once the votes on disk (failed ones included) and this run's have cost that much; up to
-`--concurrency` votes already running can take it over. When the endpoint reports no cost (Prime omits it on
-streamed responses), the cost is computed from PRICES and marked `cost_estimated`. `--dry-run` makes no calls: it
-writes each transcript to OUT_DIR/transcripts/ and prints its size.
+Writes OUT_DIR/votes/<trace_id>.vote<k>.json (config, passages, flags, every call with usage and cost),
+<trace_id>.vote<k>.error.<n>.json per failed attempt, and OUT_DIR/selection.json. Reruns resume; see README
+"Running" for resume, --max-cost and cost rules. `consensus.py` turns the votes into labels.
 """
 
 import argparse

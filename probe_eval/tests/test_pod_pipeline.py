@@ -1,13 +1,11 @@
-"""Test the one-command run: pod/pipeline.sh, pod/launch.sh, pod/finish.sh, pod/pull.py, pod/pipeline_check.py.
+"""Test the one-command run: pod/pipeline.sh, launch.sh, finish.sh, remote.sh, pull.py, pipeline_check.py.
 
-Everything runs locally: a "pod" is a temporary WS directory, `ssh` is a fake that runs the remote command here
-(rsync goes through it too), and nvidia-smi, tmux, setup.sh and run_multi.sh are fakes (run_multi.sh simulates the
-shards' logs, done.npy and verify.json, GPU checks that fail on request, a smoke run whose verification fails, a
-prefix-reuse check that fails on request, a shard that crashes once, and a merge that writes argmax.npy and the
-per-token tok_*.npy files, or drops one on request).
-merge_shards.py (status / finished judgements), select_probe.py and compare_monitor.py are the
-real ones, run on the synthetic dataset of tests/test_select.py, so the pod's selection and the laptop's monitor
-comparison are real outputs. Also: shellcheck on every pod script and on the scripts they send to the pod.
+Everything runs locally: a "pod" is a temporary WS directory and `ssh` is a fake that runs the remote command here
+(rsync goes through it too). nvidia-smi, tmux, setup.sh and run_multi.sh are fakes; the fake run_multi.sh simulates
+shard logs, done.npy and verify.json, and on request failing GPU checks, a failing smoke verification or reuse check,
+a crashing shard and a merge that drops a per-token file. merge_shards.py, select_probe.py and compare_monitor.py are
+the real ones, on the synthetic dataset of tests/test_select.py. Also: shellcheck on every pod script and on the
+scripts they send to the pod.
 
     .venv/bin/python -m pytest tests/test_pod_pipeline.py
 """
@@ -944,12 +942,8 @@ def test_parse_target(tmp_path):
 
 
 def test_finish_wait_reports_failure_and_stop(world):
-    # The pipeline fails ~1 s after it starts (smoke). launch.sh looks once a second whether it is up: it says
-    # "started" (exit 0) when it sees it running, "did not stay up" (exit 1, with the FAILED reason) when it already
-    # failed; which one is a race on how fast this machine runs the fake stages, and both are right. finish --wait
-    # must report the failure either way. (This test once "failed" with exit 0: it then demanded exit 1, which it
-    # only got where `ps` is not permitted, e.g. the macOS sandbox, and launch.sh never recognized a running
-    # pipeline; see test_launch_recognizes_running_pipeline_without_ps for that bug.)
+    # The pipeline fails ~1 s after it starts (smoke). Whether launch.sh still sees it running ("started", exit 0) or
+    # already failed ("did not stay up", exit 1) is a race, and both are right; finish --wait must report the failure.
     out = world.script("launch.sh", "root@fakepod", ok=None, FAKE_SMOKE_FAIL="1")
     if world.last_rc == 0:
         assert "started in tmux session 'probe'" in out
@@ -971,9 +965,8 @@ def test_finish_wait_reports_failure_and_stop(world):
 
 
 def test_launch_recognizes_running_pipeline_without_ps(world):
-    # Where neither /proc nor ps is usable (macOS sandbox: "operation not permitted"), launch.sh used to never
-    # recognize the running pipeline and said "did not stay up" (exit 1) for a healthy one that took > 10 s, and
-    # status / finish could not see it either. Now a live pid of the lock has to do, as in pipeline.sh.
+    # Where neither /proc nor ps is usable (e.g. the macOS sandbox), a live pid in the lock must count as a running
+    # pipeline, as in pipeline.sh, for launch.sh, status and finish alike.
     write_exec(world.tmp / "bin" / "ps", "#!/usr/bin/env bash\necho 'ps: operation not permitted' >&2\nexit 1\n")
     out = world.script("launch.sh", "root@fakepod", FAKE_SETUP_SLEEP="6")
     assert "started in tmux session 'probe', pid" in out, out

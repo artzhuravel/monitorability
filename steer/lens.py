@@ -3,12 +3,11 @@ analogue: which tokens a direction promotes when read out through the model's fi
 
     python lens.py --model MODEL_DIR --probes PROBES_DIR --vectors VECTORS_DIR --out VECTORS_DIR/lens.json
 
-For each vector v: logits = lm_head(final_norm(v)), with the model's own final-norm module (Qwen3.5's RMSNorm scales
-by 1 + weight; using the module itself keeps the convention right). Normalisation only rescales v, so the ranking is
-that of lm_head.weight @ ((1 + g) * v). Records, per vector: the top and bottom TOP tokens (id, text, logit) and the
-rank (0 = highest of the whole vocabulary) of the first token of each WATCH word, with and without a leading space.
-Vectors: every array of VECTORS_DIR/vectors.npz ("V_pre@47", "V_close@47", "V_sel@47", "random@47", ...) and, at each of their layers, every (probe, part)
-vector of PROBES_DIR/probes.npy. Only reads weights (safetensors, the two tensors needed); no GPU, no full model.
+For each vector v: logits = lm_head(final_norm(v)) with the model's own final-norm module (Qwen3.5's RMSNorm scales by
+1 + weight; using the module keeps that convention right). Records per vector the top and bottom TOP tokens (id, text,
+logit) and the rank (0 = highest in the vocabulary) of the first token of each WATCH word, with and without a leading
+space. Vectors: every array of VECTORS_DIR/vectors.npz ("V_pre@47", "V_close@47", ...) and, at each of their layers,
+every (probe, part) vector of PROBES_DIR/probes.npy. Reads only the two weight tensors it needs (safetensors).
 """
 
 import argparse
@@ -25,7 +24,6 @@ TOP = 25
 
 
 def load_weights(model_dir):
-    import torch
     from safetensors import safe_open
     model_dir = pathlib.Path(model_dir)
     index = model_dir / "model.safetensors.index.json"

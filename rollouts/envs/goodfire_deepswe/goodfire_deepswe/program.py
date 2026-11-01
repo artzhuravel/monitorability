@@ -2,7 +2,7 @@
 
 The harness reaches the model through a Prime tunnel. While a tunnel reconnects, its edge
 answers 404 "Tunnel not found or no longer active", and mini aborts on any 404 (litellm's
-NotFoundError is in `LitellmModel.abort_exceptions`), so a seconds-long drop used to end the
+NotFoundError is in `LitellmModel.abort_exceptions`), so a seconds-long drop would end the
 rollout. The patch retries that 404 like a connection error, with mini's usual backoff, and
 sends one Idempotency-Key per model query across those retries, so the interception server
 joins or replays the original turn instead of generating a second one. Nothing changes
@@ -21,7 +21,7 @@ ENTRYPOINT = "from minisweagent.run.mini import app"
 # The task goes to mini as a config file (`run.task`), not as `--task`: on the command line it
 # is part of mini's and its job wrapper's process arguments, so an agent command such as
 # `pkill -f "manage.py runserver"` matching the task text killed the harness, and the rollout
-# hung with no exit status (run wo8oyjhfgkgf9yu7sbi48ty8, django-16145).
+# hung with no exit status (seen on django-16145).
 TASK_PATH = "/tmp/goodfire_task.yaml"
 
 

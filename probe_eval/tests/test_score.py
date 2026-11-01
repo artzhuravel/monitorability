@@ -1,14 +1,8 @@
-"""CPU tests of score.py with a tiny random model of the Qwen3.8-27B architecture.
+"""score.py on a tiny random model of the Qwen3.8-27B architecture (CPU).
 
-- chunked prefill (cache + chunk_attention) gives the same hidden states as one full forward pass, at every
-  layer and position, for chunks of 3, 7, 64 and the full length;
-- the hook statistics equal a direct numpy computation from output_hidden_states;
-- a prefix tree (children continuing from a parent's rewound cache, a grandchild, a too-short prefix) gives the
-  same stats as scoring every sequence on its own, for chunks that fall across the snapshot points;
-- end to end: a fake render and fake probes, an interrupted run, a resume, verification, refusal to resume
-  with other probes, and verification catching corrupted stats.
-
-    .venv/bin/python -m pytest tests/test_score.py -q
+Asserts: chunked prefill equals one full forward at every layer and position (chunks 3, 7, 64, full); hook stats
+equal numpy; a prefix tree gives the same stats as independent sequences; end to end: interrupt, resume,
+verification, refusal of other probes, and verification catching corrupted stats.
 """
 
 import json
@@ -500,7 +494,7 @@ def test_min_tail_guard(tiny, tmp_path, monkeypatch):
         for k in range(7):
             err = np.abs(got[k]["stats"] - ref[k]).max() / np.abs(ref[k]).max()
             assert err < 1e-5, (chunk, k, err)
-    # without the guard (the former plan), loading the render is refused
+    # without the MIN_TAIL guard, loading the render is refused
     monkeypatch.setattr(score.Render, "_fit_start", lambda self, ps, k, P: P)
     with pytest.raises(RuntimeError, match="MIN_TAIL"):
         score.Render(tmp_path / "render")
@@ -509,13 +503,14 @@ def test_min_tail_guard(tiny, tmp_path, monkeypatch):
 # --- verification gate ------------------------------------------------------------------------------------------
 
 def old_gate_rel(got, ref):
-    """The former single gate: Frobenius relative error over all layers, segments and vectors, per statistic."""
+    """A plain Frobenius relative error over all layers, segments and vectors, per statistic (the coarser gate
+    these tests contrast with)."""
     return max(float(np.linalg.norm(got[..., i] - ref[..., i]) / np.linalg.norm(ref[..., i])) for i in range(4))
 
 
 def test_verify_gate_catches_one_middle_layer(tmp_path):
     """Stats off by 1% at one middle layer (3 of 0, 2, 3, 7, 8), and an argmax or a token's cosine moved: the
-    former gate (Frobenius rel err < 1e-2 over everything) passes the first, the per-layer gate fails all."""
+    coarse Frobenius gate (rel err < 1e-2 over everything) passes the first, the per-layer gate fails all."""
     rng = np.random.default_rng(0)
     tiny_checkpoint(tmp_path / "model")
     fake_render(tmp_path / "render", rng)
@@ -561,7 +556,7 @@ def test_verify_gate_catches_one_middle_layer(tmp_path):
 
 def test_bf16_limits_catch_what_frobenius_misses():
     """The calibrated bf16 limits of a 64-layer model: synthetic stats with the measured noise at every layer
-    pass; 2x the limit at layer 32 alone fails, although the former gate's error stays far below 1e-2."""
+    pass; 2x the limit at layer 32 alone fails, although the coarse Frobenius error stays far below 1e-2."""
     rng = np.random.default_rng(0)
     slots = list(range(65))
     n, V = 400, 69

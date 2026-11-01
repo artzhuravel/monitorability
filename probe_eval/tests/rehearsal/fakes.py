@@ -17,9 +17,10 @@ Pod bin/:
   timeout     coreutils semantics (new process group, -k, exit 124), which macOS lacks
   tmux        the real one (Homebrew), with the pod's own socket directory
 The .venv/bin/python that the fake uv writes runs the laptop's venv python (CPU torch) with the fla stand-in on
-PYTHONPATH; for score.py it appends `--device cpu --verify-max-nll 20 --verify-max-len 262144` (no GPU; a random
-model's next-token loss is ~12.4; with 6 rollouts on 4 shards, shards 0 and 1 own a single 85-99k-token rollout and
-would have nothing <= 2 x chunk to verify, which cannot happen on render-v1: 214-308 such sequences per shard); for gpu_check.py on a uuid listed in fake/hung_gpus it sleeps forever, on one in fake/broken_gpus it appends
+PYTHONPATH. For score.py it appends `--device cpu --verify-max-nll 20 --verify-max-len 262144`: a random model's
+next-token loss is ~12.4, and with 6 rollouts on 4 shards, shards 0 and 1 own a single 85-99k-token rollout and would
+otherwise have nothing short enough to verify (on render-v1 every shard has 214-308 such sequences). For gpu_check.py
+on a uuid listed in fake/hung_gpus it sleeps forever; on one in fake/broken_gpus it appends
 `--model <the perturbed checkpoint>` (that GPU "computes wrong values").
 """
 

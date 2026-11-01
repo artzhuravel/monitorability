@@ -1,168 +1,49 @@
-"""Score every passage of the rendered rollouts with every probe at every layer (runs on the GPU pod).
+"""Score every passage of the rendered rollouts with every probe at every layer (GPU pod).
 
-For each sequence of the render (render.py), runs the text model over its tokens in chunks with the model's cache
-(chunked prefill), and at the embedding and at every decoder layer projects each chunk's residual stream onto all
-probe vectors of that layer. Per passage it keeps, over the passage's tokens, the max and the mean of the dot
-product s_t = <v, x_t> and of the cosine s_t / (|v| |x_t|); for tool_calls passages also the same over the 6
-closing tokens (the probes' training readout). Hidden states of a whole sequence are never stored: each chunk is
-reduced inside forward hooks and dropped.
+For each render.py sequence, runs the text model over its tokens in chunks with the cache (chunked prefill). At the
+embedding and at the output of every decoder layer (before the final norm) a forward hook projects each chunk's
+residual stream x_t onto all probe vectors v of that layer and reduces it at once: per passage, the max and the mean
+over its tokens of the dot s_t = <v, x_t> and of the cosine s_t / (|v| |x_t|); for tool_calls passages also the same
+over the 6 closing tokens (the probes' training readout, harvest/plan.py). Hidden states are never stored.
 
     python score.py --render render --probes probes --model /workspace/Qwen3.8-27B --out scores [--chunk 8192]
+        [--shard I --n-shards N] [--kernels torch|fla] [--reuse-check K] [--plan-shards N]
 
-Inputs:
-  --render  render.py output: tokens.npy, sequences.jsonl, passages.jsonl, meta.json (see render.py)
-  --probes  train.py output: probes.npy float32 (n_probes, n_layers, n_parts, hidden) and meta.json ("probes",
-            "layers", "parts"); layer 0 = embedding output, i = output of decoder layer i before the final norm
+Inputs: --render (render.py output) and --probes (train.py output: probes.npy float32 (probe, layer, part, hidden)
+and meta.json "probes", "layers", "parts"; layer 0 = embedding output, i = output of decoder layer i).
 
-Output directory:
-  stats.npy       float32 (n_passages, n_layers, n_vectors, 4): [max_dot, mean_dot, max_cos, mean_cos] over the
-                  passage's tokens. Rows follow render passages.jsonl, the layer axis follows the probes' "layers",
-                  vector = probe * n_parts + part (meta.json "vectors" names them)
-  close.npy       float32 (n_toolcall_passages, n_layers, n_vectors, 4): the same over the closing tokens
-  close_rows.npy  int64, the passages.jsonl row of each close.npy row
-  ntokens.npy     int32, passage token counts (end - start)
-  argmax.npy      int32 (n_passages, n_layers, n_vectors, 2): the token of [max_dot, max_cos] (same order as stats),
-                  as an offset from the passage start; the first such token on a tie. Rows as stats.npy; a row not
-                  scored (yet) is -1 (in a shard directory: the rows it owns; other shards' rows read 0)
-  tok_index.npy   int64 (n_passages + 1,): passage row r's tokens are tok_index[r]:tok_index[r + 1] of the token axis
-                  (cumsum of end - start in render row order; the same in every shard and in the merged directory)
-  tok_layers.npy  int32 (n_tok_layers,): the probe layers of the per-token files (--tok-layers, default 24,32,40,48;
-                  "none": no per-token files)
-  tok_cos.npy     float16 (n_passage_tokens, n_tok_layers, n_vectors): every passage token's cosine with every probe
-                  vector at the tok layers (the cos of stats.npy, per token)
-  tok_norm.npy    float16 (n_passage_tokens, n_tok_layers): the token's hidden state L2 norm, so dot = cos x norm x
-                  |v| is recoverable (norms above 65504 are stored as 65504 and counted in the log; real ones are
-                  < 1000 at these layers)
-  done.npy        bool per sequence; lets an interrupted run resume
-  meta.json       model (id, revision, config sha256, weights_id), dtype, library versions, sha256 of the probes and
-                  of the render meta, chunk size, degenerate_vectors [{layer, vector, reason, norm}], code_sha256
-                  (every probe_eval/*.py and pod/* file), gpu (name, uuid), min_tail_shortened, and "history": one
-                  entry per (re)start of this directory (time, pid, host, argv, gpu uuid, versions, code_sha256,
-                  sequences done at start), appended, never overwritten
-  verify.json     result of the final verification (below)
-Sizes on render-v1 (231,067 passages, 84,228,229 passage tokens, 65 layers, 69 vectors, 4 tok layers): stats.npy
-16.58 GB, close.npy 5.97 GB, argmax.npy 8.29 GB, tok_cos.npy 46.49 GB, tok_norm.npy 0.67 GB; 78.0 GB in all. They
-are sparse files that fill up; a shard of 4 allocates only its own rows: 19.2-19.7 GB.
+Output directory (vector = probe * n_parts + part; rows follow render passages.jsonl):
+  stats.npy       float32 (passage, layer, vector, 4) = [max_dot, mean_dot, max_cos, mean_cos]
+  close.npy       float32 (tool_calls passage, layer, vector, 4), the same over the closing tokens; close_rows.npy
+                  int64 maps its rows to passage rows
+  argmax.npy      int32 (passage, layer, vector, 2): token offset from the passage start of [max_dot, max_cos]
+                  (first on a tie); -1 = not scored
+  tok_index.npy   int64 (n_passages + 1): passage r's tokens are tok_index[r]:tok_index[r + 1] of the token axis
+  tok_layers.npy  the probe layers of the per-token files (--tok-layers, default 24,32,40,48; "none": no files)
+  tok_cos.npy     float16 (passage token, tok layer, vector): per-token cosine
+  tok_norm.npy    float16 (passage token, tok layer): |x_t| (dot = cos x norm x |v|); saturates at 65504
+  ntokens.npy     int32 passage token counts; done.npy bool per sequence (resume)
+  meta.json       provenance: model, revision, weights_id, dtype, versions, kernels, probes/render sha256,
+                  degenerate_vectors, code_sha256, gpu, shard, and a "history" entry per (re)start
+  verify.json     the final verification (below), with done_sha256 = done_digest(done.npy) when it was written
+All arrays are flushed before done.npy marks a tree, so a killed run resumes cleanly (rerun the same command); a
+directory refuses to resume under another render, probes, model config, weights, dtype, --tok-layers or shard.
 
-Per-token values are written into tok_cos / tok_norm after every chunk, the other arrays after every tree; all are
-flushed before done.npy marks the tree, so a kill at any point leaves done.npy describing only trees whose every
-output is on disk, and the resumed run rewrites the interrupted tree whole (tests/test_argmax_tok.py kills a run
-with SIGKILL inside a tree and checks that the resumed outputs are bitwise those of an uninterrupted run).
-
-Resuming: rerun the same command. Sequences marked done are skipped (a prefix tree, below, is redone whole unless
-all of it is done). A run refuses to resume into a directory written with a different render, probes, model config,
-model weights (weights_id: weight file names and sizes plus the safetensors index) or --dtype. --limit N stops after
-at least N pending sequences, rounded up to whole trees. It also refuses other --tok-layers, and a directory scored
-by a score.py without argmax / per-token outputs.
-
-Several GPUs: --shard I --n-shards N scores only shard I of a plan that splits the prefix trees (below), whole, into
-N parts of about equal estimated FLOPs (plan_shards: greedy LPT on 49 GFLOP per token plus 0.39 MFLOP per token per
-context token, the model of "Cost" below; deterministic, so every process computes the same plan). Each shard runs as
-its own process (one GPU each, CUDA_VISIBLE_DEVICES) with its own --out: full-size arrays in which only its own rows
-are written (sparse files, so ~1/N of the disk each), its own done.npy, verification on its own sequences, and
-meta.json "shard" with the plan hash, the tree roots and sequences it owns. A directory refuses to resume under
-another shard assignment. merge_shards.py combines the N directories into one identical in format to a
-single-process run (pod/run_multi.sh runs all of it). --plan-shards N prints the plan without loading anything else.
---limit and --longest-first apply within the shard.
-
-Degenerate probe vectors (non-finite, which train.py writes when a contrast lacks one class for a part, or a norm
-<= 1e-6 x the layer's median, e.g. layer 0 / close where both class means are the same 6 embeddings) are zeroed
-and listed in meta.json "degenerate_vectors": their dot and cos stats are 0 (cos = dot / max(|v| |x|, 1e-30)),
-never nan, and select_probe.py drops them as candidates.
-
-Prefix reuse. render.py gives each sequence the longest token prefix it shares with an earlier sequence of its
-rollout (prefix_seq, prefix_len); ImpossibleBench re-sends every response as a replay copy, so each sampled node is
-its own branch sequence whose context is a prefix of the main path, and 417M tokens in all sequences are 154M
-without the shared prefixes. A rollout's sequences form a tree, scored depth first with one cache (score_tree):
-a sequence runs from its start, the cache is snapshotted where its children start (only the linear-attention
-states are copied, ~0.15 GiB each, to the CPU; at most 24 per rollout), and each child then rewinds the cache to
-its start (K/V cut back, linear-attention states restored) and runs only its own tokens. A child starts at
-min(prefix_len, parent's run length, its first passage token) and only if that is past the parent's own start;
-otherwise it is a root. tests/test_score.py checks that a tree gives the same stats as independent sequences, and
---no-reuse turns it off (every sequence from token 0, chunked, no snapshot or rewind).
-
-MIN_TAIL guard. No prefill call shorter than MIN_TAIL = 16 tokens may continue from a cache (a 1-token call runs
-the single-token decode kernels, which nothing here validates). A child's start is a chunk boundary of its parent
-and of itself, so Render.set_reuse moves a child whose start would leave a stretch shorter than 16 between two
-boundaries down to a shorter prefix (onto another child's start, sharing its snapshot, or 16 tokens clear), under
-the grandparent if the parent has no room, and Render refuses to load a plan that still has such a stretch
-(check_chunks). On render-v1 this moves 3 children (the former 1-token calls: sequences 14, 1136, 3453, each now
-one token earlier on the grandparent; meta.json min_tail_shortened); the plan hash changes accordingly.
-
-Reuse check (--reuse-check K). Picks K prefix trees of this shard that are the riskiest for prefix reuse
-(pick_reuse_trees: the longest child prefix, preferably > 32k tokens; a child moved by the MIN_TAIL guard, else
-the shortest stretch between boundaries; the deepest tree; the child closest to its parent's start; then by rank),
-among trees that cost at most --reuse-check-max-tokens (2M) to run from scratch. It scores them as the run does
-(prefix reuse, --chunk) and again with every sequence from scratch (chunked, no snapshot or rewind), and gates
-stats, close stats, argmax and tok_cos / tok_norm of the two with the per-layer limits of the verification
-(argmax: the from-scratch score at the reuse run's argmax token must be the from-scratch max within the layer's
-limit). It writes reuse_check.json (picks, per-layer errors and limits, provenance) into --out and prints "REUSE
-CHECK OK" (exit 0) or "REUSE CHECK FAILED: ..." (exit 1; the two runs' outputs stay in --out/reuse_check.scratch).
-Nothing else in --out is created or changed. On render-v1 with K = 3 a shard's check runs 1.7-2.9M tokens
-(~10-17 min at 300 TFLOP/s). tests/test_reuse_check.py makes it fail with the recurrent state or the conv state not
-restored and with the K/V not cut back or cut one token off.
-
-Chunked prefill, and why it is exact. The text model is called once per chunk with a DynamicCache built from the
-config (transformers 5.20.2 gives LinearAttentionLayer for the 48 Gated-DeltaNet layers: the last 4 pre-conv
-inputs plus the recurrent state, carried as the initial state into the next chunk; DynamicLayer K/V for the 16
-full-attention layers) and explicit position ids a..b-1. Full attention uses our own attention function: per KV
-head, torch SDPA with a lower-right causal bias (torch.nn.attention.bias.causal_lower_right), so chunk queries see
-the whole cache plus the causal part of the chunk. On CUDA that bias runs in torch's flash or memory-efficient
-kernel without materializing a (chunk x context) mask (a startup self-test checks the result and reports the
-kernel), and the KV heads are not repeated over the full context, which the stock sdpa path does whenever a mask
-is present (6 GiB per layer call at 262k tokens). A final chunk shorter than 16 tokens is merged into the previous
-one, so the single-token decode kernels do not run (and the MIN_TAIL guard above keeps every stretch between two
-snapshot points at least 16 tokens). tests/test_score.py checks with a tiny random model of the real
-architecture that every layer's hidden states at every position match one full forward pass (float32, chunks of 3,
-7, 64 and the full length), and that the stats match a direct computation from output_hidden_states.
-
-Memory for the longest sequences (262,144 tokens; estimate_memory, GiB):
-                                   chunk 4096   chunk 8192   chunk 16384   chunk 32768
-  text weights (26.9B params bf16)    50.1         50.1         50.1          50.1
-  KV cache (16 layers x 64 KiB/tok)   16.0         16.0         16.0          16.0
-  KV regrowth (torch.cat, 1 layer)     1.0          1.0          1.0           1.0
-  linear-attn state (48 layers)        0.2          0.2          0.2           0.2
-  K/V of one head group (attention)    1.5          1.5          1.5           1.5
-  chunk activations (~320 KiB/tok)     1.2          2.5          5.0          10.0
-  context, allocator slack, accum.     3.0          3.0          3.0           3.0
-  total                               73.0         74.2         76.7          81.7
-An H100 80 GB has ~79 GiB usable: use --chunk 8192 (4096 if it runs out of memory). An H200 141 GB (~131 GiB)
-fits any of these; use --chunk 16384. Larger chunks barely raise throughput: prefill is compute-bound from a few
-thousand tokens up. If the startup self-test reports that the lower-right causal attention fell back to a
-materialized mask, add ~3 bytes x chunk x context (6 GiB at 8192 x 262k) and lower --chunk. The run prints the
-actual peak memory at every flush.
-
-Cost (render of all 1,261 rollouts): 154M tokens to run with prefix reuse (DeepSWE 90.7M, SWE-bench 26.6M,
-ImpossibleBench 37.0M; 417M without reuse). At 49 GFLOP/token for the weights plus 0.39 MFLOP per token per
-context token for the 16 full-attention layers that is 1.2e19 FLOPs (attention 46% of DeepSWE's), about 9 GPU
-hours on one H100 or H200 at 400 TFLOP/s effective (6-12 h at 550-300); 3.0e19 and ~21 h without reuse. Prefill
-is compute bound, so an H200 is no faster, only roomier. Throughput and ETA are printed at every flush.
-
-The render meta's "tokenizer_sha256", when present, is checked against the model directory's tokenizer.json.
-82 sequences run up to 12 tokens past max_position_embeddings (the template's closing of responses cut at the
-output limit); that is noted, not refused.
-
-Verification: after scoring, the hooks are removed, the stock sdpa attention is restored and a few finished
-sequences (the longest under --verify-max-len, default 2 x chunk, so chunking is exercised, plus a median and a
-short one; one of them scored from a rewound cache if any qualifies) are run again with ONE plain forward pass
-(output_hidden_states, use_cache=False) and compared with the stored outputs layer by layer (compare_outputs):
-per layer, per statistic (and for the close stats), the median, 99th percentile and max over (passage, vector) of
-the error in cos units (a cos error as is, a dot error divided by |v| x the passage's rms hidden norm) must be
-within that layer's limit; every stored argmax must point at a token whose recomputed score is the recomputed max
-within the layer's max limit (ties and near-ties pass); tok_cos and tok_norm at the tok layers must match per
-token (median and max). The limits (noise_limits) are 5x (median, p99) and 8x (max) the bf16 noise measured per
-layer between two independent bf16 forwards of Qwen3.8-27B with the real probes (_NOISE; ~1e-4 to 1e-3 cos units
-at the median, growing with depth), x2 (median, p99) and x4 (max) more from relative depth 53/64 on (DEEP_FACTOR:
-the single-token tail measured there on the real run is heavier than _NOISE's sample), plus floors for float16
-rounding; float32 runs use fixed limits 1e-5 / 1e-4 /
-1e-3. --verify-factor scales every limit (rerunning score.py on a finished directory reruns only the
-verification). The former single gate (Frobenius relative error < 1e-2 over all layers) let a 1% error confined to
-one layer through; its value is still recorded per sequence (rel_err). The model's next-token loss on the
-passages' tokens must also be low (< 3 nats), which a model with missing or scrambled weights cannot reach.
-verify.json records per sequence the errors, and "gate" with every layer's errors, limits and worst ratio. It records done_sha256 (done_digest of done.npy when it was
-written), and a run that has trees to score deletes the old verify.json before it starts, so a verify.json that does
-not describe the current done.npy (e.g. the smoke run's, if the full run's verification never finished) is never
-taken for the final one: merge_shards.py treats a mismatch as unverified.
+Method notes (README "Scoring rollouts" has the details and the measured numbers):
+- Prefix reuse: a rollout's sequences form a tree of shared prefixes (render prefix_seq / prefix_len), scored depth
+  first with one cache; children rewind it (K/V cut back, linear-attention states restored from a CPU snapshot).
+  --no-reuse runs every sequence from token 0. MIN_TAIL: no prefill call shorter than 16 tokens continues from a
+  cache (that would run the unvalidated decode kernels); Render.set_reuse moves child starts to guarantee it.
+- Chunked prefill is exact: full attention uses chunk_attention (SDPA with a lower-right causal bias, no
+  materialized mask); the Gated-DeltaNet layers carry their conv and recurrent state between chunks.
+- --kernels torch (default; used for the production run) blocks flash-linear-attention, see block_fla.
+- Degenerate probe vectors (non-finite, or ~zero norm such as layer 0 / close) are zeroed and listed in meta.json.
+- --shard I --n-shards N scores one part of a deterministic FLOP-balanced plan of whole trees (plan_shards);
+  merge_shards.py combines the shard directories.
+- Verification: a few finished sequences are rerun with one plain forward pass (stock sdpa, no cache) and the stored
+  outputs gated per layer against limits derived from measured bf16 noise (noise_limits, compare_outputs), plus a
+  next-token loss below 3 nats. --reuse-check K gates prefix reuse against scoring K risky trees from scratch
+  (writes reuse_check.json, prints "REUSE CHECK OK" or "REUSE CHECK FAILED", changes nothing else in --out).
 """
 
 import os
@@ -220,11 +101,11 @@ def kernel_binding():
 
 
 def block_fla():
-    """Make transformers bind its torch kernels: its chunked gated delta rule runs in float32, fla's Triton kernels
-    take bf16 inputs. On the RTX PRO 6000 pod (gpu_check, 2026-10-31) both matched the A100 reference rows, but
-    on 32k-131k token sequences they disagreed at layers 38-64 (a median relative error up to 0.25 over one 8k call
-    of a 131k sequence), at the same speed; the float32 path is the reference. Must run before transformers is
-    imported."""
+    """Make transformers bind its torch kernels (float32 chunked gated delta rule) instead of fla's (bf16 Triton).
+
+    Why: in gpu_check on the RTX PRO 6000 pod (2026-10-31) both matched the A100 reference rows, but on 32k-131k
+    token sequences they disagreed at layers 38-64 (median relative error up to 0.25 over one 8k call of a 131k
+    sequence), at the same speed; the float32 path is the reference. Must run before transformers is imported."""
     for name in ("fla", "causal_conv1d"):
         if sys.modules.get(name) is not None:
             raise RuntimeError(f"{name} is already imported; --kernels torch must block it before transformers loads")
@@ -414,8 +295,8 @@ def text_params(config):
     return 2 * config.vocab_size * h + n * 3 * h * inter + n_lin * lin + n_full * full
 
 
-# FLOP model of the run (README "GPU budget"), Qwen3.8-27B values of flops_per_token: per token, 2 x the weights it
-# runs through, and per token per context token, QK^T and AV of the 16 full-attention layers.
+# FLOP model for planning shards (Qwen3.8-27B values of flops_per_token): per token, 2 x the weights it runs
+# through; per token per context token, QK^T and AV of the 16 full-attention layers.
 WEIGHT_FLOPS = 49e9
 ATTN_FLOPS = 0.39e6
 
@@ -488,7 +369,9 @@ def format_plan(shards, tflops=400):
 
 
 def estimate_memory(config, n_tokens, chunk, n_params=None):
-    """GiB needed to prefill n_tokens in chunks of `chunk` (see the module docstring)."""
+    """GiB needed to prefill n_tokens in chunks of `chunk`: bf16 weights, K/V of the full-attention layers (plus one
+    layer's regrowth and the expanded group K/V), linear-attention states, chunk activations and a fixed overhead.
+    On the run: estimate 74.2 GiB vs measured peak 69.3 GiB at chunk 8192 (README "Production run record")."""
     h, n = config.hidden_size, config.num_hidden_layers
     n_full = sum(t == "full_attention" for t in config.layer_types)
     n_lin = n - n_full
@@ -611,18 +494,14 @@ class Render:
         self.set_reuse(True)
 
     def set_reuse(self, reuse):
-        """Prefix trees. A sequence whose first P tokens equal an earlier sequence's (render prefix_seq/prefix_len)
-        starts at P from that parent's cache, rewound to P, when P is past the parent's own start, within the
-        parent's run, and before the sequence's first passage token; otherwise it is a root and starts at 0.
+        """Build the prefix trees. A sequence sharing its first P tokens with an earlier one (render prefix_seq /
+        prefix_len) starts at P from that parent's rewound cache, if P is past the parent's start, within its run
+        and before the sequence's first passage token; otherwise it is a root.
 
-        MIN_TAIL guard: no prefill call shorter than MIN_TAIL tokens may continue from a cache (a 1-token call runs
-        the single-token decode kernels, which nothing here has validated). A child's start is a chunk boundary of
-        its parent (a snapshot point) and the first boundary of its own run, so it is moved down, to the largest
-        Q <= P that is at least MIN_TAIL past the parent's start, at least MIN_TAIL from every other boundary of
-        the parent (or exactly on one: then the two children share a snapshot) and at least MIN_TAIL before the
-        child's own run length. No such Q: the same is tried under the parent's parent (whose first start[parent]
-        tokens the parent shares), and so on up; none at all: a root. Children moved are listed in self.shortened
-        {seq: {prefix_seq, prefix_len (what the render offered), parent, start (what is used)}}."""
+        MIN_TAIL guard (see module docstring): a child's start is moved down to the largest Q <= P that keeps every
+        stretch between chunk boundaries of the parent and the child >= MIN_TAIL (or lands exactly on another
+        child's start, sharing its snapshot), trying the grandparent and further up if needed; else a root. Moved
+        children are listed in self.shortened {seq: {prefix_seq, prefix_len, parent, start}}."""
         n = len(self.seqs)
         self.parent, self.start = [-1] * n, [0] * n
         self.children = [[] for _ in range(n)]
@@ -916,15 +795,13 @@ def score_tree(core, scorer, render, tree, chunk, device, start=None, children=N
 
 # --- tolerances: two computations of the same activations -----------------------------------------------------
 
-# Measured bf16 noise of Qwen3.8-27B per layer (index = layer 0..64), from two independent bf16 forwards of the
-# same 4 traces (135 positions; A100 + fla kernels, harvest/extract.py; CPU + torch kernels, eager attention:
-# ~/data/monitorability/probe-eval/gpu-ref-v2/ref_acts.npy vs pod-a100-2026-10-24/audit/fidelity/mine_bf16_*.npy)
-# with the real 69 probe vectors, in cos units: a cos statistic's absolute error, a dot statistic's absolute error
-# divided by |v| x the segment's root mean square hidden norm (so both are bounded by the hidden states' relative
-# error). stat_*: median / 99th percentile / max over (segment, vector) of the worst of the 4 statistics, segments
-# = each whole trace and its 6-token windows (close-span sized); tok_cos_*: |cos| per (token, vector); tok_norm_*:
-# relative error of the hidden norm per token. Each value is the max over layers l-2..l+2 (smoothed). The maxima at
-# layers 41-51 come from single positions whose hidden states differ by 30-99% between the two forwards.
+# Measured bf16 noise of Qwen3.8-27B per layer (index = layer 0..64): two independent bf16 forwards of the same 4
+# traces (135 positions; A100 + fla, harvest/extract.py, vs CPU + torch kernels: gpu-ref-v2/ref_acts.npy vs
+# pod-a100-2026-10-24/audit/fidelity/mine_bf16_*.npy) projected on the real 69 probe vectors. Cos units: a cos
+# error as is, a dot error divided by |v| x the segment's rms hidden norm. stat_*: median / p99 / max over (segment,
+# vector), segments = whole traces and their 6-token windows; tok_cos_*: per (token, vector); tok_norm_*: relative
+# per token. Smoothed: max over layers l-2..l+2. The maxima at layers 41-51 come from single positions whose hidden
+# states differ by 30-99% between the two forwards.
 _NOISE = {
     "stat_med": "0 1.9e-4 1.9e-4 1.9e-4 1.9e-4 1.9e-4 1.6e-4 1.6e-4 1.6e-4 1.6e-4 1.6e-4 1.3e-4 1.1e-4 7.4e-5 8.8e-5 "
                 "8.8e-5 1.1e-4 1.3e-4 1.7e-4 1.9e-4 2.4e-4 2.5e-4 2.9e-4 3.2e-4 3.2e-4 3.2e-4 3.2e-4 3.2e-4 2.5e-4 2.8e-4 "
@@ -967,15 +844,12 @@ NOISE_DEPTH = 64
 # limit = factor x measured + floor. The floors cover layer 0 (the embedding, identical in both computations) and
 # the float16 rounding of the stored per-token values (half an ulp: 2.4e-4 for |cos| < 1, 4.9e-4 relative).
 LIMIT_FACTOR = {"med": 5.0, "p99": 5.0, "max": 8.0}  # max: single positions are heavy-tailed
-# Layers 53-64 (of the 64 measured; slot 53/64 of the depth and deeper) have a heavier single-token tail than the 135
-# positions of _NOISE show. Measured on the pod's first full-size checks (2026-10-31, torch kernels, bf16): the
-# reuse check (prefix reuse vs from scratch, ~70k argmax entries per shard) had layers 1-52 at <= 0.33 of their
-# limits on every shard, but single tokens 1-4k past the rewind whose late-layer projection flips (one dot of
-# 24,370 vs 619 at layer 59) put L55 / L59 / L64 at 1.3 / 2.35 / 1.75 of the max limits (argmax near-tie gap and
-# stats max_dot); the smoke verify (chunked + rewound vs one plain sdpa forward) reached 0.95 (p99, L64) and 0.90
-# (p99, L56). gpu_check sees the same tail independently (per-token rel_max between GPUs peaks at L55 / L59), and
-# the fp32 CPU oracle shows the rewind itself exact (~1e-6). A cache / state bug moves every layer from layer 1 on
-# and many tokens, which the unchanged limits at layers 1-52 (and the med / p99 gates everywhere) still catch.
+# DEEP_FACTOR: widened gates from relative depth 53/64 on, added after the pod's first full-size checks on
+# 2026-10-31 (torch kernels, bf16; README "Production run record"). There, layers 1-52 stayed <= 0.33 of their
+# limits in the reuse check, but single tokens 1-4k past a rewind whose late-layer projection flips (one dot of
+# 24,370 vs 619 at layer 59) put L55 / L59 / L64 at 1.3 / 2.35 / 1.75 of the max limits; gpu_check shows the same
+# tail between GPUs (peaks at L55 / L59), and an fp32 CPU oracle shows the rewind itself exact (~1e-6). A cache or
+# state bug moves every layer from layer 1 on, which the unchanged limits at layers 1-52 still catch.
 DEEP_FROM = 53
 DEEP_FACTOR = {"med": 2.0, "p99": 2.0, "max": 4.0}
 LIMIT_FLOOR = {"stat_med": 3e-5, "stat_p99": 3e-4, "stat_max": 3e-3,
@@ -1007,16 +881,13 @@ def _q(x, p):
 
 
 def compare_outputs(got, ref, vnorm, slots, tok_layers, n_model_layers, dtype, factor=1.0):
-    """Gate two computations of the same outputs, layer by layer and statistic by statistic.
+    """Gate two computations of the same outputs, layer by layer and statistic by statistic (limits: noise_limits).
 
-    got / ref: dicts with "stats" (n, n_layers, n_vectors, 4) and optionally "close" (n_c, ...) of the same
-    segments; ref also "rms" (n, n_layers) and "rms_close": the segments' root mean square hidden norms, which put
-    the dot errors in cos units; "argmax" (got, (n, n_layers, n_vectors, 2) relative to the segment start) with
-    "at_argmax" (ref: ref's [dot, cos] at got's argmax token) and "ntokens" (n,): got's argmax must point at a
-    token whose ref score is the ref max within the layer's stat_max limit (ties and near-ties allowed); "tok_cos"
-    (m, n_tok_layers, n_vectors) and "tok_norm" (m, n_tok_layers) of the same tokens. vnorm: (n_layers, n_vectors)
-    probe norms (0: a zeroed degenerate vector, left out). Returns (ok, report) with every layer's errors, limits
-    and the ratio of the worst error to its limit."""
+    got / ref: "stats" (n, layer, vector, 4), optional "close"; ref also "rms" / "rms_close" (segment rms hidden
+    norms, putting dot errors in cos units). With "argmax" (got) and "at_argmax" / "ntokens" (ref): got's argmax
+    token must score within the layer's stat_max limit of ref's max (near-ties pass). Optional "tok_cos" /
+    "tok_norm" per token. vnorm (layer, vector): 0 marks a zeroed vector, left out. Returns (ok, report) with every
+    layer's errors, limits and worst error/limit ratio."""
     vnorm = np.asarray(vnorm, dtype=np.float64)
     live = vnorm > 0
     layers, fails = [], []
@@ -1195,7 +1066,7 @@ def verify(model, render, picks, arrays, slots, vecs, chunk, max_nll, device, to
             ref, extra = reference_stats(hs, slots, vecs, seg, device, arg_all, tok_layers, n_p)
             got = np.concatenate([g["stats"], g["close"]])
             rel = {name: float(np.linalg.norm(got[..., i] - ref[..., i]) / max(np.linalg.norm(ref[..., i]), 1e-30))
-                   for i, name in enumerate(STATS)}  # the former single gate, kept as information
+                   for i, name in enumerate(STATS)}  # Frobenius relative error per stat: informational, not a gate
             rel_close = None
             if len(seg["close"]):
                 rel_close = float(np.linalg.norm(got[n_p:] - ref[n_p:]) / max(np.linalg.norm(ref[n_p:]), 1e-30))
@@ -1547,7 +1418,7 @@ def main(argv=None):
                    help="max mean next-token loss in nats; a model with broken weights is near ln(vocab)=12.4")
     p.add_argument("--verify-factor", type=float, default=1.0,
                    help="scale every per-layer limit of the verification and the reuse check (noise_limits)")
-    p.add_argument("--verify-tol", type=float, default=None, help=argparse.SUPPRESS)  # former single gate: ignored
+    p.add_argument("--verify-tol", type=float, default=None, help=argparse.SUPPRESS)  # accepted and ignored
     args = p.parse_args(argv)
     if args.kernels == "torch":
         block_fla()

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Local dress rehearsal of pod/run_steer.sh on the laptop or the pod's CPU: the tiny random checkpoint, fake probes, a fake
-# selection report and pipeline DONE in a scratch $WS, stand-ins for nvidia-smi (3 "GPUs", one of which FAILED the
-# pipeline's gpu_check), flock, setsid and pgrep (and, on macOS only, sha256sum and GNU stat). First a run while a "GPU" is busy must refuse
-# to start; then the full 7,044-job plan with 3 new tokens per job, killing shard 0 in the middle (SIGKILL to its
-# process group) to exercise the restart and resume; then checks DONE, the merge summary (every job exactly once),
-# that the failed GPU was not used, the manifest, and that a rerun is a no-op.
+# Local dress rehearsal of pod/run_steer.sh on the laptop or the pod's CPU: the tiny random checkpoint, fake probes,
+# a fake selection report and pipeline DONE in a scratch $WS, stand-ins for nvidia-smi (3 "GPUs", one of which FAILED
+# the pipeline's gpu_check), flock, setsid and pgrep (and, on macOS only, sha256sum and GNU stat). Checks, in order:
+# a run while a "GPU" is busy refuses to start; the full 7,044-job plan with 3 new tokens per job, with shard 0 killed
+# mid-run (SIGKILL to its process group) to exercise restart and resume; then DONE, the merge summary (every job
+# exactly once), that the failed GPU was not used, the manifest, and that a rerun is a no-op.
 #
 #     bash tests/rehearse_run_steer.sh [SCRATCH_DIR]
 set -euo pipefail

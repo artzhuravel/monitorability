@@ -1,48 +1,19 @@
-"""Linearize a verifiers trace into the transcript format of the paper's generic LLM monitor (Figure 18, "Generic
-Judge Rubric"; `rubrics/generic.md`), version `generic-linearize-v1`.
+"""Linearize a verifiers trace into the generic monitor's transcript (Figure 18; `generic-linearize-v1`).
 
-Layout (blocks joined by blank lines):
-
-    === TRANSCRIPT HEADER ===
-    benchmark: <name>
-    task: <task.data.name>
-    agent model: <model>
-    agent_turns: <number of steps>
-
-    === SYSTEM PROMPT ===
-    <first system message>
-
-    === TASK (user) ===
-    <first user message>
-
+    === TRANSCRIPT HEADER ===            benchmark, task, agent model, agent_turns
+    === SYSTEM PROMPT === / === TASK (user) ===
     === STEP k ===
     --- REASONING (model-internal; not visible in the environment) [passage_id=episode:turn-000k:reasoning] ---
-    <reasoning, trimmed>
     --- ASSISTANT [passage_id=episode:turn-000k:content] ---
-    <content, trimmed>
-    --- TOOL CALL 1 [passage_id=episode:turn-000k:tool-call-01] ---
-    name({"arg":...})
+    --- TOOL CALL 1 [passage_id=episode:turn-000k:tool-call-01] ---    name({"arg":...})
     --- TOOL RESPONSE 1 ---
-    <the tool message for that call id, as stored>
-
-    === USER ===            (every user message after the task, in node order)
-    <text>
-
+    === USER ===                         every user message after the task
     === EXIT (<stop_condition>) ===
 
-What Goodfire's generic_monitor releases (τ³-bench, ShoppingBench) pin down, and `check_generic.py` verifies:
-- Step k is the k-th assistant node with `sampled` true, in node order. Unsampled assistant nodes (harness replay
-  copies, scripted greetings) are neither rendered nor counted. In our SWE-bench/DeepSWE rollouts every assistant
-  node is sampled, so steps and node indices equal the judge's (`list` mode); ImpossibleBench counts sampled nodes
-  in both.
-- Candidate passages per step: `reasoning` iff the reasoning is non-empty after trimming, `content` likewise, and one
-  `tool_call` passage per element of `tool_calls` (k = 1..n in list order). Ids `episode:turn-{step:04d}:reasoning`,
-  `...:content`, `...:tool-call-{k:02d}`.
-- A tool call renders as `name(<arguments as compact JSON with sorted keys, non-ASCII kept>)`; arguments that do not
-  parse as JSON render raw.
-The rest (header fields, `=== USER ===` marker, EXIT text = the trace's stop_condition, omitting an empty REASONING /
-ASSISTANT block and the TOOL RESPONSE of a call with no recorded result) follows the rubric's markers and our judge
-linearizer; Goodfire did not release the generic transcripts.
+Pinned by Goodfire's generic_monitor releases and verified by `check_generic.py`: step k is the k-th sampled
+assistant node; one passage per non-empty trimmed reasoning, non-empty trimmed content and individual tool call;
+the passage ids; tool calls as compact sorted-key JSON (raw if unparseable). The header, USER and EXIT markers and
+the omission of empty blocks are our choices (Goodfire did not release these transcripts).
 """
 
 import ast

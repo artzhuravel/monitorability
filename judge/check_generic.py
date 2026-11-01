@@ -4,15 +4,12 @@
         [--ours ~/data/monitorability/rollouts-qwen3.8-27b/merged/traces.jsonl.zst]
         [--split ~/data/monitorability/probe-eval/split-v1]
 
-1. Goodfire's generic_monitor releases (τ³-bench and ShoppingBench, `<release>/<run>/generic_monitor/`): for every
-   released rollout, the (passage_id, step, channel, node_index) set we generate must equal the released one, and
-   every quote the release marks verified must pass our check (`monitor.verify_quote`) by the same method (and
-   argument paths) against our passage text, and every quote it leaves unverified must fail it; and
-   `monitor_labels.rollout_row` must reproduce each released rollout's verdict and counts from its released
-   passages. Prints the rates.
-2. Our rollouts against the judge's split (`<split>/passages.jsonl`, key (trace_id, node_index, channel)): reasoning
-   and content passages must coincide, every judge tool_calls passage must hold >= 1 monitor tool_call passage and
-   vice versa (`monitor_labels.judge_key`). Exits non-zero on any mismatch.
+1. Goodfire's generic_monitor releases (τ³-bench, ShoppingBench): per rollout, our (passage_id, step, channel,
+   node_index) set equals the released one; every released verified quote passes `monitor.verify_quote` with the
+   same method and argument paths, and every unverified one fails it; `monitor_labels.rollout_row` reproduces each
+   released verdict and count from the released passages.
+2. Our rollouts against the judge's split: reasoning and content passages coincide, and every judge tool_calls
+   passage holds >= 1 monitor tool_call passage and vice versa. Exits non-zero on any mismatch.
 """
 
 import argparse

@@ -299,8 +299,7 @@ def test_thinking_variant_files_are_separate(tmp_path):
 
 
 def test_wilson_brackets_point_estimate():
-    # k = 0 or k = n: the float centre +- half used to land an ulp inside p (wilson(194, 194)[1] = 1 - 1.1e-16),
-    # a negative error bar that matplotlib refuses
+    # k = 0 or k = n: unclamped, the float centre +- half lands an ulp inside p (wilson(194, 194)[1] = 1 - 1.1e-16)
     for n in range(1, 2000):
         for k in (0, n, n // 3):
             lo, hi = analyze.wilson(k, n)

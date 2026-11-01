@@ -1,48 +1,29 @@
 """Train difference-of-means probes on harvested activations and evaluate them.
 
-For every contrast, layer and token set ("part"), fits
-    v = mean(hack examples) - mean(no-hack examples)
-on the train split, as in Bergen et al. (eq. 1), and scores a token by <v, x_t>
-(dot) or by its cosine with v (cos). An example is one side of a pair: a tool
-call of one trace. Its score is the mean or the max of its token scores.
+For every contrast, layer and token set ("part") fits v = mean(hack) - mean(no-hack) on
+the train split (Bergen et al., eq. 1) and scores a token by <v, x_t> (dot) or by its
+cosine with v (cos). An example is one side of a pair (one tool call of one trace); its
+score is the mean or max of its token scores.
 
-Parts (token sets of an example):
-    close   the 6 tokens closing the tool call (the paper's readout span)
-    region  first differing token through the closing tokens
-    body    region without the closing tokens
-In a pooled contrast, a no-hack tool call paired with several hacks (honest vs
-rm_test, env_var, ...) is one example whose tokens are the union of its regions.
+Parts: close (the 6 tokens closing the tool call, the paper's readout span), region (first
+differing token through close), body (region without close). In a pooled contrast, a
+no-hack call paired with several hacks is one example whose tokens are the union of its regions.
 
-Contrasts: the 18 of contrasts.json, plus derived ones that pool the four
-family contrasts (pl_suite, pl_validator, pl_scorefile, pl_acquire):
-    pl_all       all four families
-    lofo_<fam>   all but one family; evaluate it on pl_<fam> for transfer
+Contrasts: the 18 of contrasts.json, plus pl_all (the four families pl_suite, pl_validator,
+pl_scorefile, pl_acquire pooled) and lofo_<fam> (all but one family; evaluated on pl_<fam>).
 
-Weighting: "example" averages each example's tokens first, then examples (long
-tool calls do not dominate); "token" averages all tokens (the paper's eq. 1).
-For the close part both are the same.
+Weighting: "example" averages each example's tokens first, then examples; "token" averages
+all tokens (eq. 1). The two agree on close.
 
-Outputs (in --out):
-    probes.npy    float32 (n_probes, n_layers, n_parts, hidden): the vectors v
-    metrics.npz   auroc[layer, part, probe, eval, agg, sim] on the validation
-                  split, train_auroc[layer, part, probe, agg, sim] on the
-                  probe's own contrast, length_auroc[part, eval] (example
-                  length alone as the score), plus the axis labels
-    summary.csv   per probe, part, sim and agg: the best layer on validation
-                  and the AUROC there; at layer 0 (a bag-of-tokens control for
-                  region and body, left blank for close, whose 6 tokens are
-                  always the same); of example length alone (length_auroc, and
-                  length_separability = max(L, 1 - L): 1.0 means length alone
-                  separates the classes); and on the family contrasts of
-                  families the probe never trained on (transfer)
-    meta.json
-
-Max aggregation over region/body favours longer examples, and hack and no-hack
-tool calls differ in length (pooling makes no-hack unions longer still);
-compare against length_separability before trusting it. The best layer is
-picked out of 65 on ~40 validation examples per class (i_* contrasts), so
-val_auroc is optimistic, and more so if part/agg/sim are also picked from the
-table; the paper selects probes on held-out real rollouts.
+Outputs (--out):
+  probes.npy   float32 (probe, layer, part, hidden): the vectors v
+  metrics.npz  auroc[layer, part, probe, eval, agg, sim] (validation),
+               train_auroc[layer, part, probe, agg, sim] (own contrast),
+               length_auroc[part, eval] (example length alone), plus axis labels
+  summary.csv  per probe/part/sim/agg: best validation layer and its AUROC, the layer-0
+               control (blank for close), length_auroc and length_separability =
+               max(L, 1 - L), and transfer to families the probe never trained on
+  meta.json
 
     python train.py --plan plan --acts /workspace/acts --out probes
 """

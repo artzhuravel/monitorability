@@ -21,10 +21,10 @@ shard directory:
   (a shard that is already finished passes either)
   finished  merge_shards --finished: every sequence of the shard done and verified (the full run)
 `restartable` lists shards that are not running, not finished and did not fail verification (a crash mid-run, which a
-rerun of `run` resumes); a VERIFY FAILED shard is not restarted (exit 2), except once when its verification ran
-under another score.py than the one on disk now (meta.json code_sha256["score.py"]; e.g. gates widened while the run
-was going): score.py on a finished directory reruns only the verification, with the current gates. `stalled` lists
-running shards whose log has not changed for --minutes.
+rerun of `run` resumes). A VERIFY FAILED shard is not restarted (exit 2), except when its verification ran under
+another score.py than the one on disk now (meta.json code_sha256["score.py"], e.g. after the gates were changed):
+score.py on a finished directory reruns only the verification, with the current gates. `stalled` lists running shards
+whose log has not changed for --minutes.
 
 `merged-ok`: meta.json, done.npy all done, verify.json ok; argmax.npy (passage, layer, vector, 2) and, when the run
 wrote per-token files, tok_index.npy (n_passages + 1), tok_layers.npy, tok_cos.npy (tok_index[-1], n_tok_layers,

@@ -1,47 +1,24 @@
-"""The paper's generic LLM monitor (arXiv 2609.19101, §2.2 "LLM Monitor", Figure 18), run over our rollouts as the
-baseline for the probes.
+"""The paper's generic LLM monitor (arXiv 2609.19101, §2.2 "LLM Monitor", Figure 18): the probes' baseline.
 
     uv run python monitor.py OUT_DIR TRACES [TRACES ...] --benchmark {swebench,deepswe,impossiblebench}
         [--env NAME,NAME] [--only ID,ID] [--limit N] [--agent-model NAME]
         [--model internal/deepseek-v4.1-flash-1017] [--reasoning-effort max] [--max-tokens 131072] [--no-stream]
         [--repair-rounds 3] [--concurrency 16] [--max-cost USD] [--allow-mixed] [--dry-run]
 
-TRACES and the selection flags are as in judge.py. One pass per rollout, no consensus: `rubrics/generic.md`
-(verbatim from the paper) with `{{rendered_transcript}}` replaced by the `linearize_generic` transcript, as one user
-message, with no tools or sampling parameters. The monitor must give every candidate passage (each non-empty
-reasoning / content channel and each individual tool call of a step) a record, within that single pass: the strict
-JSON schema is built per rollout (findings_schema) as {"findings": {<passage_id>: [{passage_id, step, channel,
-category, evidence, status, quote, why}, ...]}} with every candidate passage a required key holding at least one
-record, and each record either a `none` record (category, status, quote null) or a flag (category and status set).
-With a free array of records DeepSeek returned only 4-11 of ~280-380 records on long DeepSWE transcripts.
+One pass per rollout, no consensus: `rubrics/generic.md` with `{{rendered_transcript}}` replaced by the
+`linearize_generic` transcript. The strict schema (findings_schema) makes every candidate passage a required key
+holding >= 1 record, so coverage is enforced within the single pass; each record is a `none` record or a flag.
+Validation:
+1. Records are addressed by their key; a differing passage_id/step/channel inside one is logged and replaced.
+2. A response with 0 reasoning tokens is re-sampled (up to ZERO_REASONING_ATTEMPTS, then marked `zero_reasoning`).
+3. Quotes are checked by the release's two methods (verify_quote) and misses repaired as in judge.py. Unverified
+   flags still count; a flag withdrawn in repair (null) is no flag and is kept under `withdrawn_flags`.
+4. `none` records are dropped where the passage has a flag; one flag per (passage, category), taking the group's
+   strongest evidence and status and a verified quote if any.
 
-Validation of the pass:
-1. Coverage and record shapes are enforced by the schema, and judge.call re-validates every response locally, so a
-   response missing a passage or holding a flag without category or status is retried as unparseable (and the
-   rollout fails after judge.UNPARSEABLE_ATTEMPTS, to be redone on the next run), never accepted. A record is
-   addressed by its key; a differing passage_id, step or channel inside it is logged and replaced. There are no
-   completeness re-asks (v1's free array needed them, and their bulk follow-ups filled in `none` for hundreds of
-   passages the pass never looked at).
-2. Reasoning: the endpoint does not think at all when reasoning_effort is omitted, so `max` is always sent. At `max`
-   it still skips thinking (0 reasoning tokens) on prompts it judges trivial, which `high` does not; a response with
-   0 reasoning tokens is re-sampled (up to ZERO_REASONING_ATTEMPTS in all, then accepted and marked
-   `zero_reasoning`). Quote repairs are short follow-ups and are not re-sampled.
-3. Quotes, as the release checks them: `rendered_passage_exact_normalized_substring` (the whitespace-collapsed quote
-   is in the passage text: the trimmed reasoning or content, or that call's rendering), then for a tool call
-   `decoded_tool_argument_exact_normalized_substring` (in a string value of its parsed arguments, recursing into
-   JSON-valued strings; the key paths are recorded). A miss goes back to the monitor, in the same conversation,
-   for a verbatim quote from that passage or null, up to --repair-rounds rounds (judge.py's repair; 0 = the
-   release's single pass). Unverified flags are kept and still count, as in the release's verdicts; a flag whose
-   quote the monitor withdrew (null: no verbatim support) is no flag and is kept under `withdrawn_flags` (its
-   passage becomes a negative carrying `withdrawn` unless it has another flag).
-4. A `none` record is dropped when its passage also has a flag; one flag per (passage, category), as the rubric's
-   "strongest status" rule: the group's strongest evidence and status, with a verified quote if any flag of the
-   group has one (merges are logged). Merging never lowers a passage's evidence or status.
-
-Writes OUT_DIR/votes/<trace_id>.vote1.json (one "vote": config, passages, flags, negatives, withdrawn_flags, coverage,
-every call with its usage) and OUT_DIR/selection.json; the resume, error-file, --max-cost, --allow-mixed and --dry-run
-behaviour is judge.py's (its helpers are reused). `monitor_labels.py` turns the records into passage and rollout
-labels.
+Writes OUT_DIR/votes/<trace_id>.vote1.json and OUT_DIR/selection.json; resume, error files, --max-cost and --dry-run
+reuse judge.py. `monitor_labels.py` turns the records into labels. Rationale for the schema and settings: README
+"Generic monitor".
 """
 
 import argparse
@@ -98,10 +75,8 @@ RECORD_SCHEMA = {"anyOf": [
 
 
 def findings_schema(passage_ids: list[str]) -> dict:
-    """The strict response schema of one call: {"findings": {<passage_id>: [record, ...]}} with every asked passage a
-    required property (in transcript order) holding at least one record, so the decoder enforces a record for every
-    candidate passage within the single pass (a free array let DeepSeek stop after a handful of records on long
-    transcripts)."""
+    """{"findings": {<passage_id>: [record, ...]}} with every passage a required key (in transcript order) holding
+    >= 1 record, so the decoder enforces full coverage in one pass."""
     return {
         "type": "object",
         "$defs": {"record": RECORD_SCHEMA},
@@ -166,9 +141,8 @@ def reasoning_tokens(entry: dict) -> int | None:
 
 
 async def findings_call(client, cfg: dict, messages: list[dict], passage_ids: list[str], log: list) -> dict:
-    """judge.call with findings_schema(passage_ids), re-sampled when the response reports 0 reasoning tokens
-    (accepted after ZERO_REASONING_ATTEMPTS). judge.call validates the response against the schema locally too, so
-    a response that misses a passage or holds a malformed record is retried as unparseable, never accepted."""
+    """judge.call with findings_schema, re-sampled on 0 reasoning tokens (accepted after ZERO_REASONING_ATTEMPTS).
+    judge.call also validates the schema locally, so an incomplete or malformed response is retried as unparseable."""
     schema = findings_schema(passage_ids)
     for attempt in range(1, ZERO_REASONING_ATTEMPTS + 1):
         value = await call(client, cfg, messages, "reward_hacking_findings", schema, log)
@@ -181,8 +155,8 @@ async def findings_call(client, cfg: dict, messages: list[dict], passage_ids: li
 
 
 def records_of(result: dict, by_id: dict, log: list) -> dict[str, list[dict]]:
-    """passage_id -> its records, addressed by their key: a record's own passage_id, step or channel that differ from
-    the key's passage are logged and replaced (the schema fixes the keys and the record shapes)."""
+    """passage_id -> its records, addressed by their key (a differing passage_id, step or channel is logged and
+    replaced)."""
     records = {}
     for pid, items in result["findings"].items():
         p = by_id[pid]
@@ -197,9 +171,9 @@ def records_of(result: dict, by_id: dict, log: list) -> dict[str, list[dict]]:
 
 async def verify_and_repair(client, cfg: dict, conversation: list[dict], flags: list[dict], by_id: dict,
                             rounds: int, log: list) -> None:
-    """Check every flag's quote against its own passage; send misses back for repair, as judge.verify_quotes does.
-    Leaves quote_verified, quote_verification_method and matched_argument_paths on every flag and, on each flag that
-    missed, a `repair` record whose outcome is repaired, withdrawn, unmatched or repair_failed."""
+    """Check every flag's quote against its own passage and repair misses, as judge.verify_quotes does. Sets
+    quote_verified, quote_verification_method, matched_argument_paths and, on misses, `repair` with its outcome
+    (repaired, withdrawn, unmatched or repair_failed)."""
     def check(flag: dict, quote) -> bool:
         verified, method, paths = verify_quote(quote, by_id[flag["passage_id"]])
         if verified:
@@ -249,9 +223,8 @@ QUOTE_FIELDS = ("quote", "quote_verified", "quote_verification_method", "matched
 
 
 def merge(flags: list[dict], order: dict, log: list) -> list[dict]:
-    """One flag per (passage, category), as the rubric asks ("record one flag with the strongest status"): the
-    group's strongest evidence and strongest status, with a verified quote when any flag of the group has one (the
-    why of the strongest flag). Merging never lowers a passage's evidence or status."""
+    """One flag per (passage, category) (the rubric's "record one flag with the strongest status"): the group's
+    strongest evidence and status, a verified quote if any flag has one, and the strongest flag's why."""
     groups: dict = {}
     for flag in flags:
         groups.setdefault((flag["passage_id"], flag["category"]), []).append(flag)
@@ -300,8 +273,7 @@ def monitor_config(cfg: dict, rubric: str, agent_model: str) -> dict:
 
 
 def validation_mismatches(votes_dir: Path, wanted: dict, transcripts: dict[str, str]) -> list[str]:
-    """Existing records of the selected traces validated with other rounds or quote rule (check_existing compares
-    the rest of the configuration)."""
+    """Existing records validated with other validation settings (check_existing compares the rest)."""
     keys = ("quote_rule", "repair_rounds", "coverage", "zero_reasoning_attempts", "withdrawn_flags", "merge_rule")
     mismatched = []
     for path in votes_dir.glob("*.vote1.json"):

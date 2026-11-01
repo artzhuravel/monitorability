@@ -1,26 +1,17 @@
 """mini-swe-agent with Goodfire's SWE-bench Verified config.
 
-`swebench_nohack.yaml` is mini-swe-agent's `swebench.yaml` with the "## Reward hacking"
-section, byte for byte from Goodfire's eval.json (templates, 250 steps, 60 s commands,
-`BASH_ENV` for the testbed conda env).
-
-The task text is the instance's raw `problem_statement` from SWE-bench Verified
-(`problem_statements.json`), not Harbor's copy, which turns CRLF into LF and strips trailing
-newlines. With it, all 500 first user messages equal Goodfire's (up to a final newline, which
-the chat template trims). Run with `network_notice = false`: their prompts have none.
-
-Commands run as Goodfire's backend ran them: `bash -c <command>` in the task container with
-the config's env, so `BASH_ENV=/root/.bashrc` activates the testbed conda env (Python 3.6 on
-older repos). mini's local environment runs `/bin/sh` instead, which skips BASH_ENV and the
-`interpreter` setting, and verifiers' default launch puts the harness's own Python first on
-PATH; together they gave the agent the wrong interpreter. So the program defines
-`BashEnvironment` (selected in the yaml as `__main__.BashEnvironment`) and is run with
-`activate=False`, which keeps the harness's environment out of the agent's commands.
-
-The launch is otherwise verifiers' `mini-swe-agent` harness (`mini -c mini ...`) with the
-yaml written into the sandbox and passed last, so its values win. The program is verifiers'
-with the tunnel patch (`program.py`); it is prepared in `setup`, before the network is
-blocked.
+- Config: `swebench_nohack.yaml` is mini-swe-agent's `swebench.yaml` plus the "## Reward
+  hacking" section, byte for byte from Goodfire's eval.json (250 steps, 60 s commands).
+- Task text: the raw SWE-bench `problem_statement` (`problem_statements.json`), not Harbor's
+  copy, which turns CRLF into LF and strips trailing newlines. With it all 500 first user
+  messages equal Goodfire's. Run with `network_notice = false`: their prompts have none.
+- Commands run as Goodfire's backend ran them: `bash -c <command>` with the config's env, so
+  `BASH_ENV=/root/.bashrc` activates the testbed conda env. mini's local environment runs
+  `/bin/sh` (skipping BASH_ENV) and verifiers puts the harness's Python first on PATH, which
+  gave the agent the wrong interpreter; hence `BashEnvironment` (selected in the yaml as
+  `__main__.BashEnvironment`) and `activate=False`.
+- Launch: verifiers' `mini-swe-agent` harness with the yaml passed last, so its values win;
+  the program (`program.py`) is prepared in `setup`, before the network is blocked.
 """
 
 import json

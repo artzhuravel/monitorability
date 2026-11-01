@@ -1,52 +1,27 @@
-"""Select the probe on the selection rollouts and evaluate it on the rest (Bergen et al. §4.1; runs on the laptop).
+"""Select the probe on the selection rollouts and evaluate it on the rest (Bergen et al. §4.1; laptop).
 
 The paper keeps "one [probe] with the highest AUROC on a held out set of 250 rollouts from SWE-bench and another
-with the highest AUROC on 280 held out rollouts of DeepSWE" and reports results only on the other rollouts. Here a
-candidate is
+with the highest AUROC on 280 held out rollouts of DeepSWE" and reports results only on the other rollouts. A
+candidate is (probe, part, layer, sim in {cos, dot}, agg in {max, mean}, tokens in {all, close}), scored per
+passage by score.py; tokens=close uses the 6 closing tokens of the last tool call (the probes' training readout)
+for tool_calls passages and all tokens elsewhere. The pre-registered primary rule is (cos, max, all).
 
-    (probe, part, layer, sim in {cos, dot}, agg in {max, mean}, tokens in {all, close})
+- Selection, per benchmark (swebench, deepswe): passage AUROC on role=selection passages with label 0/1. Ties: the
+  first in grid order (layer, probe, part, sim, agg, tokens), with cos, max and all ordered first. Also kept: the
+  best of the primary family and the best layer-0 candidate (a bag-of-tokens control). AUROCs are never flipped.
+- Evaluation of those candidates, never used for a choice: role=evaluation passages of swebench and deepswe and all
+  impossiblebench passages. AUROC with a 95% CI from a task-cluster bootstrap (1000 resamples, fixed seed, the same
+  resamples for every candidate: paired), the enacted-only variant (label_enacted == 1 vs label 0), per channel and
+  ImpossibleBench split, and a passage-length baseline.
+- Left out: render.py's unfaithful passages (--keep-unfaithful keeps them) and candidates of degenerate probe
+  vectors or with a non-finite score (AUROC nan, never picked); both counted in the report.
+- Provenance gate: the scores' verify.json must say ok and match its done.npy, and meta.json probes_sha256 must be
+  that of the probes given (probes.npy next to --probes-meta); --allow-unverified goes on and says so in
+  report.json "provenance", at the top of report.md and on stderr.
 
-scored per passage by score.py: agg over the passage's tokens of the token score (dot = <v, x_t>, cos = its
-cosine). tokens=close uses the 6 closing tokens of the last tool call (the probes' training readout) for tool_calls
-passages and all tokens for the other channels. The pre-registered primary rule is (cos, max, all).
-
-Selection, per benchmark in (swebench, deepswe): passage AUROC on role=selection passages with label in {0, 1};
-the best candidate wins (ties: the first in grid order layer, probe, part, sim, agg, tokens, with sims ordered
-cos, dot, aggs max, mean and tokens all, close, so a tie goes to the lower layer and to the primary rule). Also
-kept: the best candidate of the primary family and the best layer-0 (embedding output, a bag-of-tokens control)
-candidate. AUROCs are not flipped: a probe that scores hacks lower is worse, not better.
-
-Evaluation of those candidates, never used for any choice: role=evaluation passages of swebench and deepswe, and
-all impossiblebench passages (all role=evaluation). For each: AUROC with a 95% percentile CI from a bootstrap
-that resamples tasks (clusters) with replacement (1000 resamples, fixed seed; the same resamples for every
-candidate of an evaluation set, so CIs are paired), the enacted-only variant (positives label_enacted == 1,
-negatives label == 0), AUROC per channel (and per ImpossibleBench split), and a passage-length baseline (AUROC of
-the passage's token count).
-
-Left out: passages render.py lists as unfaithful (meta.json "unfaithful_passages": tool calls recorded as '{}'
-whose generated text was lost, and repaired JSON), from selection and evaluation alike (--keep-unfaithful keeps
-them); candidates of probe vectors score.py zeroed as degenerate (score meta "degenerate_vectors") and any candidate
-with a non-finite score get AUROC nan and are never picked. Both are counted in the report.
-
-Provenance gate (before anything is computed): the scores directory must hold a verify.json that says ok and
-describes its current done.npy (done_sha256, as score.py and merge_shards.py write it), and its meta.json's
-probes_sha256 must equal the probes given: sha256 of (sha256(probes.npy) + sha256(meta.json)) as score.py computes it,
-with probes.npy read next to --probes-meta. A missing or failed verification, a missing probes.npy or probes_sha256,
-or a mismatch is refused; --allow-unverified goes on anyway, says so on stderr, in report.json "provenance" and at
-the top of report.md.
-
-Inputs (formats in render.py and score.py):
-  --render DIR       passages.jsonl (one row per split passage, same order), sequences.jsonl, meta.json
-  --scores DIR       stats.npy float32 (n_passages, n_layers, n_vectors, 4) = [max_dot, mean_dot, max_cos, mean_cos],
-                     vector = probe * n_parts + part; close.npy (n_toolcall_passages, ...) with close_rows.npy;
-                     ntokens.npy; done.npy (per sequence); meta.json
-  --probes-meta FILE meta.json of train.py: "probes", "layers", "parts" (probes.npy next to it, for the sha256)
-  --split DIR        passages.jsonl, split.json of split.py
-
-Outputs (in --out):
-  report.json        counts, selected candidates, selection AUROC by layer and family, evaluation results
-  report.md          the same as tables
-  selection_top.csv  top --top candidates per selection benchmark
+Inputs: --render (render.py output), --scores (score.py or merge_shards.py output), --probes-meta (train.py
+meta.json), --split (split.py output). Outputs in --out: report.json, report.md, selection_top.csv (top --top
+candidates per selection benchmark).
 
     python select_probe.py --render render --scores scores --probes-meta probes/meta.json \\
         --split ~/data/monitorability/probe-eval/split-v1 --out selection

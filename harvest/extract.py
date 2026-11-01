@@ -1,26 +1,17 @@
-"""Harvest residual-stream activations at the planned positions (runs on the GPU pod).
+"""Harvest residual-stream activations at the planned positions (GPU pod).
 
-For each trace in the plan, runs one forward pass of the text model (batch
-size 1, no padding, truncated after the last planned position) and stores the
-activations at the planned positions for every layer.
+One forward pass of the text model per plan trace (batch 1, no padding, truncated after
+the last planned position); forward hooks keep the planned positions of every layer.
 
 Output directory:
-  layer_XX.npy  one file per stored layer, shape (n_rows, hidden_size), dtype
-                uint16 holding bf16 bits (read with acts.py). Row r is the
-                position rows.npz[r] of the plan. XX = 00 is the embedding
-                output, XX = i is the output of decoder layer i (the residual
-                stream after the block, before the final norm).
-  done.npy      bool per plan trace; lets an interrupted run resume
-  meta.json     model, library versions, kernels used, plan hash
-  verify.json   result of the final verification (below)
-
-Resuming: rerun the same command. Traces already marked done are skipped. A
-run refuses to resume into a directory written with a different plan.
-
-Verification: after extraction, a few finished traces are run again with a
-full forward pass (output_hidden_states and the LM head). Their stored rows
-must match, and the model's next-token loss on the stored tokens must be low,
-which a model with missing or scrambled weights cannot achieve.
+  layer_XX.npy  per stored layer, (n_rows, hidden) uint16 holding bf16 bits (read with
+                acts.py); row r is position rows.npz[r] of the plan. XX = 00 is the
+                embedding output, XX = i the output of decoder layer i (before the final norm)
+  done.npy      bool per plan trace; rerunning resumes, and refuses a different plan
+  meta.json     model, library versions, plan hash
+  verify.json   final verification: a few finished traces rerun with a plain forward pass
+                (output_hidden_states + LM head) must match the stored rows and have a low
+                next-token loss, which a model with missing or scrambled weights cannot reach
 """
 
 import argparse

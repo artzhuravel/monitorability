@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Train and evaluate the probes on the extracted activations (~10 s per layer).
+# Train and evaluate the probes on the extracted activations.
 #   OUT     activations from run.sh (default /workspace/acts)
 #   PROBES  output directory (default /workspace/probes, ~100 MB; copy it back)
 set -euo pipefail

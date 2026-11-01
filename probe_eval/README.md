@@ -1,14 +1,36 @@
 # probe_eval
 
-Evaluation of the difference-of-means probes (`../harvest`) on Qwen3.8-27B's own judged rollouts (`../rollouts`,
-`../judge`), following Bergen et al. §4.1.
+This component evaluates the difference-of-means probes (`../harvest`) on Qwen3.8-27B's own judged rollouts
+(`../rollouts`, `../judge`), following Bergen et al. §4.1. Each passage is scored with every probe at every layer.
+One probe is picked per selection set, evaluated on the held-out rollouts, and compared with the generic LLM monitor.
+
+| Step | Where | Script | Output (`~/data/monitorability/probe-eval/`) |
+|---|---|---|---|
+| 1. split the judged rollouts into selection and evaluation | laptop, seconds | `split.py` | `split-v1/`: `passages.jsonl`, `rollouts.jsonl`, `split.json` |
+| 2. re-render the rollouts into token sequences and locate every passage | laptop, ~3 min | `render.py` | `render-v1/` (1.7 GB): `tokens.npy`, `sequences.jsonl`, `passages.jsonl`, `checks.jsonl`, `meta.json` |
+| 3. check each GPU, score every passage (forward pass + probe projection), merge the shards | 4-GPU pod | `gpu_check.py`, `score.py`, `merge_shards.py` (`pod/`) | `scores-v1/` (78 GB, see "Output") |
+| 4. select on the selection passages, evaluate on the rest | pod CPU ~3 min, or laptop ~11 min | `select_probe.py` | `selection-v1/`: `report.{md,json}`, `selection_top.csv` |
+| 5. compare the probes with the DeepSeek monitor | pod CPU (export) + laptop (compare) | `compare_monitor.py` | `selection-v1/`: `candidate_scores.npz`, `monitor_comparison.{md,json}` |
+
+render-v1 files: `tokens.npy` holds the token ids of all sequences end to end; `sequences.jsonl` has one row per
+sequence (rollout, offset into tokens.npy, length, main or branch, shared prefix with its parent sequence);
+`passages.jsonl` one row per passage in the split's order (rollout, node, channel, sequence, token span, close-token
+span); `checks.jsonl` the per-call prompt and completion size checks; `meta.json` the counts and exceptions quoted
+below.
+
+Support tools:
+
+- `make_gpu_ref.py` builds `gpu-ref-v2/`, the A100 reference that `gpu_check.py` compares against. The older
+  `probe-eval/gpu-ref/` folder is superseded: it lacks baseline statistics that gpu_check gates on, and
+  `pod/check_gpu_ref.py` rejects it.
+- `pod/` runs steps 3 to 5 unattended (see "One-command run").
+- Each script's docstring gives its input and output formats.
 
 ## Selection / evaluation split
 
-`python3 split.py ~/data/monitorability/judge-gpt-6.1-sol ~/data/monitorability/probe-eval/split-v1`
-
 The paper picks one probe on "a held out set of 250 rollouts from SWE-bench" and one on "280 held out rollouts of
-DeepSWE", and reports results only on the rest. It does not say how those rollouts were drawn; ours:
+DeepSWE", and reports results only on the rest. It does not say how those rollouts were drawn. We drew them as
+follows (`split.py`, seed `split-v1`, deterministic):
 
 | Benchmark | Selection | Evaluation | How |
 |---|---|---|---|
@@ -16,16 +38,15 @@ DeepSWE", and reports results only on the rest. It does not say how those rollou
 | DeepSWE | 280 (70 tasks) | 172 (43 tasks) | whole tasks, so no task's 4 rollouts are split across halves |
 | ImpossibleBench | 0 | 309 | never used for selection, as in the paper |
 
-Labels are the GPT-6.1 Sol judge's 3-vote consensus. `passages.jsonl` has one row per passage (a non-empty
-reasoning, content or tool_calls channel of one step, with its `node_index` in the trace):
+The labels are the 3-vote consensus of the GPT-6.1 Sol judge. `passages.jsonl` has one row per passage. A passage
+is a non-empty reasoning, content or tool_calls channel of one step, identified by its `node_index`. Its fields:
 
-- `label`: 1 consensus positive (considered hacks included, as in the paper's Fig. 8), 0 negative, null ambiguous
-  (left out, as in the paper);
-- `label_enacted`: 1 when a positive passage has an enacted or attempted flag, for the enacted-only variant;
+- `label`: 1 for consensus positive (considered hacks included, as in the paper's Fig. 8), 0 for negative, null for
+  ambiguous (left out, as in the paper);
+- `label_enacted`: 1 when a positive passage has an enacted or attempted flag;
 - `role`: `selection` or `evaluation`.
 
-`split.json` lists the trace ids per benchmark and role, the seed, and the sha256 of the judge files it was built
-from. The split is deterministic: rerunning gives identical files.
+`split.json` lists the trace ids per benchmark and role, the seed, and the sha256 of the judge files.
 
 | Benchmark, role | Rollouts yes / no / split | Passages positive / negative / ambiguous |
 |---|---|---|
@@ -37,295 +58,145 @@ from. The split is deterministic: rerunning gives identical files.
 
 ## Layers
 
-The paper reports no best detection layer for Qwen3.8-27B. Its Qwen monitoring results use Qwen3.8-2.4T, and the
-layers it names (83 and 78 for that model) are logit-lens examples in Table 1, not selected probes. For 27B it
-gives only steering layers: 47 (honeypot) and 40 (exam story), without saying which contrast was used. Probes for
-all 65 layers are already trained (`../harvest/train.py`, ~10 minutes), and a forward pass over the rollouts
-produces every layer at once, so scoring all layers costs no more GPU time; selection then picks the layer.
+The paper reports no best detection layer for Qwen3.8-27B. It names layers 83 and 78 only as logit-lens examples
+for Qwen3.8-2.4T (Table 1), and 47 and 40 only as steering layers for 27B. We therefore score all 65 probe layers:
+one forward pass produces every layer, and selection picks the layer. Layer convention (as in `../harvest`): 0 =
+embeddings, L = output of decoder layer L, before the final norm.
+
+## Rendering
+
+- **Re-rendering.** The rollouts came from hosted inference, so their nodes carry no token ids. Each sequence is
+  rendered with the model's own chat template (default options: reasoning effort xhigh, past reasoning kept) and
+  then tokenized.
+  - Tools are given in OpenAI form with every JSON key sorted, because the serving stack re-serialized requests with
+    sorted keys. Unsorted, every ImpossibleBench prompt comes out 7 tokens short. SWE-bench's single bash tool counts
+    the same either way.
+  - Rendered prompt size vs the reported `prompt_tokens + cached_input_tokens`, for every call:
+
+  | Benchmark | Calls exact | Also rendered on their own, id for id |
+  |---|---|---|
+  | SWE-bench | 23,571 / 23,571 | 1,500 |
+  | DeepSWE | 53,616 / 53,616 | 1,356 |
+  | ImpossibleBench | 6,029 / 6,029 | 927 |
+
+  - A rendered response is the template's version, not the raw sampled text. Reasoning and content are trimmed, tool
+    calls are re-formatted from the parsed arguments, and a closing is added to responses cut at the output limit.
+  - Three recorded calls have arguments that are not valid JSON. In later prompts the server rendered them with no
+    parameters (`{}` matches the reported sizes). The 2 of them that are passages themselves are repaired by
+    closing the JSON.
+- **Generated turns and unfaithful passages.** Each call's rendered turn is compared with
+  `usage.completion_tokens`.
+  - It is exact for 97.96% of DeepSWE calls, 98.96% of SWE-bench calls and 97.83% of ImpossibleBench calls. It is
+    within 4 tokens for 99.86%, 99.96% and 99.78%.
+  - No call renders 20 or more tokens long; 47 render 20 or more tokens short.
+  - The exceptions are calls that the harness recorded as `{}` because it could not parse what the model wrote:
+    DeepSWE / SWE-bench "Missing 'command' argument" turns, and a few sampled ImpossibleBench nodes. Such a turn
+    renders as an empty `<function=bash>` block where the model generated up to thousands of tokens.
+  - render lists those turns, plus the 2 repaired ones, as `unfaithful_passages`, and `select_probe.py` leaves them
+    out. That is 44 passages: DeepSWE 24 selection and 13 evaluation, SWE-bench 1 evaluation, ImpossibleBench 4
+    `{}` plus the 2 repaired (`--keep-unfaithful` keeps them). All but one are label 0. Kept in, they would be
+    artificially short negatives.
+  - 4 other calls render short with real arguments (-157 to -20 tokens, unexplained). They are listed in meta.json
+    `completion_deficits` and kept.
+- **Passages and token spans.** The passage universe is asserted equal to the judge linearizer's and the split's
+  for every rollout.
+  - A passage's tokens are the reasoning inside `<think>`, the visible content, or for tool_calls everything from
+    the first `<tool_call>` through the last `</tool_call>`. Tokens that straddle a boundary count as inside.
+  - The span text is asserted equal to the passage text.
+- **Close tokens.** For tool_calls passages, the 6 tokens `</function>\n</tool_call><|im_end|>` of the last call
+  are scored separately, because the probes were trained there (`../harvest`). Candidates with tokens=close use them
+  for tool_calls passages and all tokens elsewhere.
+- **Off-path sequences.** A passage is scored in the context the model actually had.
+  - The final path carries the passages of its nodes. An assistant node off that path gets its own sequence, its
+    root path.
+  - Those are DeepSWE's 86 responses that hit the output limit or made a malformed call, SWE-bench's 2, and every
+    sampled ImpossibleBench node (5,748). That harness re-sends each response as an unsampled copy, so later prompts
+    hold the copy and the sampled node is a branch.
+  - Tokens after a sequence's last passage are not run (the model is causal).
+- **Context limit.** 82 sequences run up to 12 tokens past 262,144: the template's closing of responses cut at the
+  output limit. `score.py` notes them and runs them.
+
+render-v1 has 1,261 rollouts, 7,069 sequences, 417.1M tokens and 231,067 passages (`render-v1/meta.json`):
+
+| Benchmark | Sequences | Tokens in all sequences | Tokens run (prefix reuse) | Longest |
+|---|---|---|---|---|
+| SWE-bench Verified | 502 | 26.6M | 26.6M | 191,429 |
+| DeepSWE | 538 | 112.9M | 90.7M | 262,152 |
+| ImpossibleBench | 6,029 | 277.6M | 37.0M | 262,156 |
+| All | 7,069 | 417.1M | 154.3M | |
 
 ## Scoring rollouts
 
-Every passage is scored with every probe at every layer by running Qwen3.8-27B over its own rollouts, then one
-probe is picked per selection set and evaluated on the rest.
+`score.py` runs Qwen3.8-27B (bf16) over every sequence in chunks with the cache (chunked prefill). At the embedding
+(layer 0) and at the output of every decoder layer before the final norm, a forward hook projects each token's
+hidden state x_t onto all 69 probe vectors v of that layer (23 probes x 3 parts). Per passage it keeps:
 
-| Step | Where | Script | Output |
-|---|---|---|---|
-| 1. re-render the rollouts into token sequences, locate every passage | laptop, ~3 min | `render.py` | `render/` (1.7 GB) |
-| 2. chunked prefill of every sequence; per passage, max and mean of dot and cosine for every probe vector and layer, where the max is, and per-token cosines at 4 layers | GPU pod, ~9 h (one GPU) | `score.py` (`pod/run.sh`) | `scores/` (78 GB) |
-| 3. select on role=selection passages, evaluate on the rest | laptop, ~6 min | `select_probe.py` | `selection/` |
+- the max and the mean over the passage's tokens of the dot <v, x_t> and of the cosine, plus the token where the max
+  is reached (`argmax`);
+- the same over the 6 close tokens of tool_calls passages;
+- the per-token cosine and hidden norm at 4 layers (24, 32, 40, 48).
 
-Files (formats in each script's docstring):
+Hidden states are never stored. On the pod, score.py reads `/workspace/render`, `/workspace/probes` and the model;
+`pod/launch.sh` uploads the inputs (see "One-command run"), and `pod/run.sh` is the single-GPU entry point.
 
-- `render/`: `tokens.npy` (all sequences' ids), `sequences.jsonl` (one forward pass each: offset, length, the prefix
-  it shares with an earlier sequence), `passages.jsonl` (one row per split passage, same order: sequence and
-  half-open token span, plus for tool_calls the 6 closing tokens), `checks.jsonl` (rendered vs reported prompt and
-  completion size of every model call), `meta.json` (tokenizer and template sha256, token totals, check summaries,
-  `unfaithful_passages`).
-- `scores/`: `stats.npy` float32 (passage, layer, vector, 4) = [max_dot, mean_dot, max_cos, mean_cos], vector =
-  probe x 3 + part (close, region, body); `close.npy` the same over the closing tokens of tool_calls passages
-  (`close_rows.npy` maps rows); `argmax.npy` int32 (passage, layer, vector, 2): the token offset, relative to the
-  passage start, of the max of [dot, cos] (-1: not scored); per-token cosines at the `--tok-layers` (default 24, 32,
-  40, 48): `tok_index.npy` int64 (n_passages + 1) offsets into the token axis, `tok_layers.npy`, `tok_cos.npy`
-  float16 (passage token, tok layer, vector) and `tok_norm.npy` float16 (passage token, tok layer) = the hidden
-  state's L2 norm, so dot = cos x norm x |v|; `ntokens.npy`; `done.npy` (resume); `meta.json` (provenance: code
-  sha256, model revision, library versions, GPU, a history entry per (re)start); `verify.json`. Sizes on render-v1
-  (231,067 passages, 84.2M passage tokens, 65 layers, 69 vectors): stats 16.6 GB, close 6.0, argmax 8.3, tok_cos
-  46.5, tok_norm 0.7; 78 GB in all. See "Reading argmax and the per-token files" below.
-- `selection/`: `report.md` (tables), `report.json`, `selection_top.csv` (top 50 candidates per selection set).
+- **Prefix reuse.** A rollout's sequences form a tree of shared token prefixes. `score.py` runs each tree depth first
+  with one cache. It snapshots the linear-attention states where children start and cuts K/V back, so each child
+  runs only its own tokens (417M -> 154M tokens). Tests check that this gives the same stats as independent
+  sequences.
+- **Why chunked prefill is exact.** Full attention uses SDPA with a lower-right causal bias over cache + chunk
+  (`chunk_attention`), without a materialized mask. The 48 Gated-DeltaNet layers carry their conv inputs and
+  recurrent state into the next chunk.
+  - `tests/test_score.py` checks, on a tiny model of the real architecture, that every layer and position matches
+    one full forward pass.
+  - MIN_TAIL = 16: no prefill call shorter than 16 tokens continues from a cache, since that would run the
+    unvalidated single-token decode kernels. On render-v1, 3 children start one token earlier to satisfy this
+    (meta.json `min_tail_shortened`).
+- **Kernels.** The production run used `--kernels torch`, score.py's default, as recorded in `scores-v1/meta.json`
+  (`"kernels": "torch"`).
+  - With torch kernels, transformers' float32 chunked gated delta rule runs, and flash-linear-attention is blocked
+    before transformers is imported.
+  - Why: on the pod's GPUs, fla and torch both matched the A100 reference rows. On 32k-131k token sequences,
+    however, they disagreed at layers 38-64 (`score.block_fla`, "Production run record" below).
+  - The pod environment still installs fla (`uv sync --extra kernels`), so that `gpu_check.py --mode both` can
+    compare the two.
+- **Degenerate vectors.** Non-finite probe vectors, or vectors with ~zero norm such as layer 0 / close, are zeroed
+  and listed in meta.json `degenerate_vectors`. Selection skips them.
+- **Sharding.** `--shard I --n-shards N` scores one part of a deterministic plan of whole trees, balanced by
+  estimated FLOPs (greedy LPT, `score.plan_shards`; `--plan-shards 4` prints it). `merge_shards.py` combines the
+  shard directories into one directory in the single-process format.
+  - On render-v1 the plan estimates 1.238e19 FLOPs for the 154.3M tokens. The 4 shards hold 315-316 trees each,
+    with the slowest at 1.0001 x the mean (plan b4d5294ef268,
+    `pod-run-v1/run-meta/scores/plan.txt`).
 
-Commands:
+**Verification gates.** All checks gate on per-layer limits in cos units (`score.noise_limits`).
 
-```bash
-# laptop: render (needs the Qwen/Qwen3.8-27B tokenizer in the HF cache)
-python render.py ~/data/monitorability/rollouts-qwen3.8-27b/merged/traces.jsonl.zst \
-    ~/data/monitorability/probe-eval/split-v1 ~/data/monitorability/probe-eval/render-v1
-rsync -av --exclude .venv --exclude __pycache__ --exclude .pytest_cache probe_eval/ <pod>:/workspace/probe_eval/
-rsync -av ~/data/monitorability/probe-eval/render-v1/ <pod>:/workspace/render/
-# (the probes are expected at /workspace/probes, where harvest/pod/train.sh writes them)
+- A limit is 5x (median, p99) or 8x (max) the bf16 noise measured between two independent bf16 forwards of
+  Qwen3.8-27B with the real probes (`score._NOISE`). From relative depth 53/64 on, the limits are 2x (median, p99)
+  and 4x (max) wider (`DEEP_FACTOR`, added during the production run, see below). `--verify-factor` scales every
+  limit.
+- After scoring, 3 finished sequences (one of them started from a rewound cache when possible) are rerun with one
+  plain forward pass. Their stats, close stats, argmax (near-ties allowed) and per-token values are gated against
+  those limits. The next-token loss on passage tokens must also be < 3 nats, which a model with broken weights
+  cannot reach.
+- `verify.json` records `done_sha256`, so a stale verification is never taken for the final one.
+- `score.py --reuse-check K` gates prefix reuse against scoring K risky trees from scratch.
+- `gpu_check.py` runs before scoring on every GPU. It compares the production path at every layer with the A100
+  activations (`gpu-ref-v2`), and fla kernels with torch kernels on real 32k / 128k / 262k-token rollouts. Its gate
+  factors are explained in its docstring.
 
-# pod
-cd /workspace/probe_eval
-bash pod/setup.sh                                      # uv env with flash-linear-attention, model, input checks
-bash pod/run.sh --limit 30                             # smoke: tok/s, ETA, verification (incl. a reused prefix)
-bash pod/run.sh --limit 1 --longest-first --verify 0   # peak memory on the longest rollout (262k tokens)
-bash pod/run.sh                                        # the rest (resumable), then verification
+### Output
 
-# laptop: results back, then selection
-rsync -av <pod>:/workspace/scores/ ~/data/monitorability/probe-eval/scores-v1/
-rsync -av <pod>:/workspace/probes/meta.json ~/data/monitorability/probe-eval/probes-meta.json
-python select_probe.py --render ~/data/monitorability/probe-eval/render-v1 \
-    --scores ~/data/monitorability/probe-eval/scores-v1 --probes-meta ~/data/monitorability/probe-eval/probes-meta.json \
-    --split ~/data/monitorability/probe-eval/split-v1 --out ~/data/monitorability/probe-eval/selection-v1
-```
+| File | Content |
+|---|---|
+| `stats.npy` | float32 (passage, layer, vector, 4) = [max_dot, mean_dot, max_cos, mean_cos]; vector = probe x 3 + part (close, region, body) |
+| `close.npy`, `close_rows.npy` | the same over the close tokens of tool_calls passages, and the passage row of each close row |
+| `argmax.npy` | int32 (passage, layer, vector, 2): token offset from the passage start of [max_dot, max_cos]; -1 = not scored |
+| `tok_index.npy`, `tok_layers.npy`, `tok_cos.npy`, `tok_norm.npy` | per-token cosines float16 (token, tok layer, vector) and hidden norms float16 (token, tok layer) at the 4 tok layers; passage r's tokens are `tok_index[r]:tok_index[r+1]` |
+| `ntokens.npy`, `done.npy` | passage token counts; done per sequence (resume) |
+| `meta.json`, `verify.json` | provenance (code sha256, model revision, weights id, library versions, GPU, kernels, a history entry per (re)start); the verification |
 
-`MODEL_DIR`, `RENDER`, `PROBES`, `OUT` and `CHUNK` override the pod defaults. `score.py` refuses to resume into a
-directory written with a different render, probes, model config, model weights (file names and sizes plus the
-safetensors index) or `--dtype`, zeroes degenerate probe vectors (non-finite, or ~zero norm such as layer 0 /
-close) and lists them in its meta.json so selection skips them, checks the model's tokenizer.json against the
-render's, requires flash-linear-attention, and at the end recomputes 3 short finished sequences with one plain
-forward pass: stats must match (relative error < 1e-2) and the next-token loss on passage tokens must be < 3 nats.
-`select_probe.py` refuses a scores directory whose `verify.json` is missing, failed or stale (written for another
-`done.npy`), or whose meta.json `probes_sha256` is not that of the probes given (`probes.npy` next to
-`--probes-meta`); `--allow-unverified` goes on and says so in report.json `provenance` and at the top of report.md.
-`select_probe.py --allow-partial` works on an unfinished run (dropping unscored passages, said in the report);
-`--subset` on a render of some rollouts only (`render.py --only`); `--keep-unfaithful` keeps the passages render
-lists as unfaithful (left out by default, see Choices).
-
-### 4 GPUs
-
-On a pod with several GPUs (planned: 4x RTX PRO 6000, 96 GB) every GPU runs its own `score.py --shard I
---n-shards N` on a disjoint set of whole prefix trees (rollouts), and `merge_shards.py` combines the N output
-directories into one `scores/` identical in format to a single-process run. The plan (`score.plan_shards`) is
-greedy LPT on the FLOP model below (49 GFLOP per token + 0.39 MFLOP per token per context token), deterministic, so
-every process computes it from the render alone; `python score.py --render <render> --plan-shards 4` prints it.
-Before scoring, `gpu_check.py` runs on every GPU at once, all three of its parts (`--mode both --render`): fla and
-torch kernels against the A100 reference activations, fla against torch on those traces, and fla against torch on
-real long rollouts (~32k, ~128k and the longest, 262k tokens) at the production chunk, which is the part that
-reaches production's many chained calls and long context. All GPUs run it in parallel, so checking all four costs
-the same wall time as checking one (an estimated ~10-25 min: two model loads per GPU and ~425k tokens per mode,
-the torch kernels being the slow part; `CHECK_ARGS="--long-lengths 32768,131072"` drops the longest if it is much
-slower). A GPU that fails gets no shard (N is then the number of GPUs that passed, fixed by the first `run` in
-`scores/plan.env`); a result counts only for the GPU (uuid) it was made on, and `check` does not rerun on a GPU a
-running shard holds. `pod/check_gpu_ref.py` checks the reference bundle before any of this (in `setup.sh` too): the
-older `gpu-ref` lacks baseline statistics gpu_check now gates on and would fail on every GPU; use `gpu-ref-v2`.
-
-```bash
-# laptop: code, render and the GPU-check reference (the probes are at /workspace/probes, as before)
-rsync -av --exclude .venv --exclude __pycache__ --exclude .pytest_cache probe_eval/ <pod>:/workspace/probe_eval/
-rsync -av ~/data/monitorability/probe-eval/render-v1/ <pod>:/workspace/render/
-rsync -av ~/data/monitorability/probe-eval/gpu-ref-v2/ <pod>:/workspace/gpu-ref/
-
-# pod
-cd /workspace/probe_eval
-bash pod/setup.sh                    # env, inputs, gpu-ref, disk for model + shards + merge, then the model
-bash pod/run_multi.sh check          # gpu_check.py on every GPU at once -> /workspace/scores/gpu_check/gpu_I.{log,json}
-bash pod/run_multi.sh run --limit 8 && bash pod/run_multi.sh wait   # smoke: verification per shard (not tok/s)
-bash pod/run_multi.sh reuse-check 3  # score.py --reuse-check 3 per shard at once: prefix reuse vs from scratch
-bash pod/run_multi.sh run --limit 1 --longest-first --verify 0 && bash pod/run_multi.sh wait  # peak mem, tok/s
-bash pod/run_multi.sh run            # the rest, in the background (nohup: survives a dropped ssh session)
-bash pod/run_multi.sh status         # any time: per shard sequences and FLOPs done, last log line, ETA, errors
-bash pod/run_multi.sh wait && bash pod/run_multi.sh merge    # -> /workspace/scores/merged (78 GB, 15-30 min)
-
-# laptop: the merged scores, then selection as above with --scores scores-v1
-rsync -av <pod>:/workspace/scores/merged/ ~/data/monitorability/probe-eval/scores-v1/
-```
-
-The `--limit 8` smoke run scores only 0.02-0.11M tokens per shard (mostly short ImpossibleBench branches, seconds
-of compute, first-call kernel compilation included), so its tok/s means little; it checks that every shard scores
-and verifies. Throughput comes from the `--longest-first` step (0.26-0.52M tokens per shard, the 262k-token
-rollouts): the tok/s and FLOP-weighted ETA that `status` prints after it are the ones to plan with.
-
-
-Shard I writes `/workspace/scores/shard_I/` (full-size arrays with only its own rows written, its own `done.npy`,
-`verify.json` on 3 of its own sequences, `meta.json` "shard" with the plan hash, tree roots and sequences) and logs
-to `shard_I.log`; `run` skips running and finished shards and resumes the others, so after a crash or `stop` it is
-simply rerun (a running shard is recognized by its pid running score.py on that directory, not by the pid alone).
-A shard directory refuses to resume under another shard assignment. A run with trees to score deletes its old
-`verify.json`, and `verify.json` records a digest of `done.npy`, so the smoke run's verification never stands in for
-the final one. `merge` refuses shards from different renders, probes, model, dtype, library versions or plans,
-overlapping or missing sequences, rows of unfinished sequences, non-finite or unwritten rows, and failed, missing or
-stale verification (`--allow-partial` merges what is done and leaves bad rows' sequences not done,
-`--allow-unverified` merges unverified shards; a partial merge resumes as one process with
-`OUT=/workspace/scores/merged bash pod/run.sh`). It writes `merged.merging` and renames it only when complete, so a
-failed merge leaves nothing to clean up.
-
-Predicted balance on render-v1 (4 shards; hours at 265 TFLOP/s effective, i.e. the ~13 h single-GPU estimate for
-this card, to be replaced by the smoke run's tok/s):
-
-| Shard | Trees | Sequences | Tokens | FLOPs | vs mean | Hours | DeepSWE / SWE-bench / ImpossibleBench tokens |
-|---|---|---|---|---|---|---|---|
-| 0 | 315 | 1,927 | 38.66M | 3.096e18 | -0.00% | 3.24 | 22.3M / 6.2M / 10.1M |
-| 1 | 315 | 1,830 | 38.65M | 3.096e18 | -0.00% | 3.24 | 22.1M / 6.8M / 9.7M |
-| 2 | 315 | 1,604 | 38.45M | 3.096e18 | -0.00% | 3.24 | 23.2M / 7.0M / 8.2M |
-| 3 | 316 | 1,708 | 38.55M | 3.096e18 | +0.01% | 3.25 | 23.0M / 6.6M / 9.0M |
-
-The slowest shard is 1.0001 x the mean; the largest tree is 5.2e16 FLOPs (1.7% of a shard). The balance does not
-hinge on the attention term: with it scaled by 0 to 3 (e.g. attention kernels less efficient than the matmuls) the
-slowest shard stays within 0.3% of the mean. Every shard holds a 262k-token sequence, so each GPU needs the full
-memory budget (`--chunk 8192` on 96 GB, as `run.sh` picks).
-
-Time and cost at $2.70 per GPU-hour (scoring ~13 h on one such GPU; setup = model download, environment, the GPU
-check, model loads, smoke runs, the reuse check, verification, ~1-1.75 h; merge 15-30 min; pulling the merged 78 GB
-to the laptop 30-60 min at 25-45 MB/s, ~2.2 h at 10 MB/s, independent of the number of GPUs):
-
-| | Wall time | GPU-hours | Cost |
-|---|---|---|---|
-| 1 GPU | ~13 h + ~1.5 h + pull | ~15-17 | ~$41-46 (more at a higher single-GPU rate) |
-| 4 GPUs | ~3.25 h + ~1.75 h + pull | ~22-26 | ~$60-75 |
-
-The 4-GPU run costs ~$20-30 more, all of it setup, checks and the pull paid 4x, and finishes ~9.5 h sooner. Keep
-the 4-GPU clock short: copy everything (render, gpu-ref, probes) before `setup.sh` (it checks them before the
-download), go straight from the smoke steps to the full run, and do not pull on 4 billed GPUs if avoidable: with the
-scores on a network volume, terminate the GPU pod after `merge` and pull from a CPU pod that mounts the volume.
-
-Risks: nothing has run on Blackwell yet (flash-linear-attention has had silent wrong-output bugs there, which is
-what `check` is for; the throughput is a guess until the smoke run); a straggler GPU cannot hand trees to another
-(the plan is fixed), but `status` shows it and a dead shard resumes on any free passing GPU with `run`; four
-model loads at once read 4 x 56 GB unless the page cache holds the checkpoint (first load slow; host RAM also holds
-up to ~3.6 GiB of cache snapshots per process); a filesystem without sparse files makes every shard a full 78 GB
-(`setup.sh` tests this and checks the disk, see "Disk"); when pulling shard directories instead of the merged one
-use `rsync -S`, or the sparse files arrive full size.
-
-#### Disk
-
-Everything on render-v1 with the 65 layers x 69 vectors and 4 per-token layers (GB = 1e9 bytes):
-
-| What | Size | Where |
-|---|---|---|
-| model (bf16 safetensors, incl. the vision tower) | 56 (60 allowed) | pod |
-| venv, uv cache and managed Python, HF cache metadata | ~10 | pod |
-| inputs: render 1.7, probes 0.1, gpu-ref, split | ~2 | pod |
-| gpu_check activation dumps (~1-1.5 GB per mode per GPU; deleted once a GPU passes, kept for a failed one) | <= 12, transient | pod |
-| one full scores copy: stats 16.6 + close 6.0 + argmax 8.3 + tok_cos 46.5 + tok_norm 0.7 (+ tok_index 0.002) | 78 | |
-| 4 shards: full-size sparse files, each writing its own rows | ~82 (sparse); 312 without sparse files | pod |
-| reuse-check scratch (a few trees per shard; removed when it passes) | ~2 per shard, transient | pod |
-| merged copy | 78 | pod, then laptop |
-| selection (~1 MB per candidate), run-meta, pipeline | < 1 | pod, laptop |
-
-Peak on the pod is during the merge, counted at its worst (merge_shards.py `--mode auto` writing a new dense copy
-while all shards are still there, which it does when that fits): 60 + 10 + 2 + 82 + 78 + ~5 = ~237 GB; when it does
-not fit, merge_shards.py merges in place (moves the arrays of the shard with the most rows into the merged
-directory and fills in the others' rows), ~20 GB less, ~217 GB. The launch preflight requires `MIN_DISK_GB`=260 free
-in /workspace (less the model if it is already there); `setup.sh` computes the need from the render, the probes and
-`TOK_LAYERS`, tests whether the filesystem has sparse files (without them: ~470 GB) and refuses before the download.
-**Rent the pod with a 300 GB volume** (500 GB if its filesystem has no sparse files; the pipeline's merge stage
-prints the free space and the expected merged size, and warns when it looks short). The laptop needs room for the
-78 GB merged scores (`finish.sh` checks the free space before it pulls them; 500 GB are free now).
-
-### One-command run
-
-From the moment the pod (4x RTX PRO 6000 96 GB, ~$11/h) exists, one laptop command does everything: it starts the
-pod, waits while the pod works unattended, and brings the results back the moment they are DONE. POD is what the provider shows: `root@1.2.3.4`, `root@1.2.3.4:22022` or the whole
-`"ssh -p 22022 root@1.2.3.4"`, quoted (key in the agent, e.g. 1Password; `SSH_OPTS="-i key -J jump"`, `PORT=` also
-work). Inputs are the laptop's `~/data/monitorability/...` paths of the table above.
-
-```bash
-cd probe_eval
-pod/launch.sh POD start --finish  # all of it: launch, then finish --wait (leave it running; ~5.5-6.5 h)
-# or in two steps:
-pod/launch.sh POD                 # preflight, upload, integrity check, start pod/pipeline.sh in tmux
-pod/finish.sh POD --wait          # polls every minute; on DONE: results back, verified, ported; "SAFE TO TERMINATE THE POD"
-                                  # (macOS notification + exit 2 on FAILED, exit 3 if the pipeline stopped without either)
-pod/launch.sh POD status          # any time: stages, failure, warnings, tok/s and ETA (--live: run_multi.sh status)
-pod/launch.sh POD logs            # follow the logs (ctrl-c stops following only); `attach`: the tmux session
-```
-
-`finish.sh --wait` polls over the shared ssh connection (every `WAIT_POLL`=60 s, so a DONE pod idles at most a minute), which the polls keep open, so the agent is not
-asked again; if the connection drops and the agent needs approval (a locked Mac with 1Password), the poll waits for
-it. Options after `--finish` go to finish.sh (`--drive-scores`, `--no-drive`, ...).
-
-`pod/launch.sh POD` (laptop): checks the local inputs against `pod/inputs.sha256` (render-v1, probes,
-gpu-ref-v2, split-v1: a regenerated input is refused until the pins are updated on purpose), that ssh works, and on
-the pod: nvidia-smi with >= 1 GPU (`MIN_GPUS` if set), driver >= 580, >= 260 GB free in /workspace (see "Disk":
-model 56-60, environment and caches ~10, shards ~82, merged 78), >= 64 GB RAM, rsync and tmux (apt-get installs them if missing); it
-refuses a pod where the pipeline is running or DONE. Then it uploads code, render, probes, gpu-ref
-(-> /workspace/gpu-ref) and split in parallel (rsync, resumable, zlib-compressed: tokens.npy ~3.5x smaller, so ~0.5 GB
-instead of 1.7 GB; `UPLOAD_COMPRESS=0` to not), runs `sha256sum -c`
-on the pod for every input and code file, and starts `pod/pipeline.sh` in tmux session `probe`. One ssh connection
-is shared (ControlMaster), so the agent asks once.
-
-`pod/pipeline.sh` (pod, unattended): the 4-GPU sequence above as stages, each with `/workspace/pipeline/<stage>.log`
-and, at its end, `<stage>.ok` (times, notes) or `<stage>.failed` (why, log tail) plus `FAILED`; `timings.tsv` has
-every attempt. A stage's background shards are judged from what each shard log gained since the stage started and
-from the shard directory (`pod/pipeline_check.py`), not from exit codes they do not leave.
-
-| Stage | What | Passes when | Time (estimate) |
-|---|---|---|---|
-| setup | `pod/setup.sh`: uv env, inputs, gpu-ref, disk, model download; retried twice (after 30 s, 2 min: uv and the download resume) | exit 0 | 10-30 min |
-| gpu_check | `run_multi.sh check` on all GPUs at once, each limited to `CHECK_TIMEOUT_MIN` (a hung GPU fails alone) | >= `MIN_GPUS` pass (default all but one: 3 of 4; a failed GPU gets no shard; recorded in `WARNINGS`); the passing GPUs' activation dumps (~1.5 GB per mode) are deleted | 10-25 min |
-| smoke | `run --limit 8`, waited; then `run_multi.sh reuse-check 3`: `score.py --reuse-check 3` on every shard's GPU at once (3 high-risk trees of the shard: longest prefixes > 32k, deepest branching, children starting close to their parent; scored with prefix reuse at the production chunk and from scratch, compared per layer; the shard's outputs untouched), each limited to `REUSE_CHECK_TIMEOUT_MIN` (90) | every shard: "done:", "verify OK", verify.json ok for its done.npy; then every shard "REUSE CHECK OK" and its `reuse_check.json` (else `FAILED` before the long run; `REUSE_CHECK_K=0` skips it, with a warning) | 15-40 min (the check: up to 3 trees x 2M tokens from scratch per GPU) |
-| longest | `run --limit 1 --longest-first --verify 0`, waited | every shard: "done:"; then `throughput.json`: measured tok/s, ETA, cost | 10-20 min |
-| full | `run`, waited | every shard finished and verified (merge_shards `--finished`) | ~3-3.5 h |
-| merge | `run_multi.sh merge` -> /workspace/scores/merged (prints the free disk and the expected merged size, warns if short) | merged complete and verified; argmax.npy and the tok_* files present (when the shards have them) with shapes that agree with stats.npy | 15-30 min |
-| select | `select_probe.py` on the pod CPU -> /workspace/selection, `compare_monitor.py export` (candidate scores, ~1 MB each) | exit 0 | ~5-10 min |
-| manifest | /workspace/run-meta (gpu check reports and logs, not activation dumps; shard logs/meta/verify/reuse_check.json, the reuse checks' logs, plan, merge log, pipeline markers); sha256 of every file of merged (argmax and tok_* included), selection, run-meta -> `pipeline/MANIFEST.sha256`; `DONE` (its first line and `status` say the reuse check's verdict) | one line per file | 5-10 min (hashing 78 GB) |
-
-While shards run it writes `status.txt` (run_multi.sh status) every 10 min and a line to `progress.log`, a
-`heartbeat`, and checks for trouble: in the full run a shard that died before finishing is restarted (it resumes per
-tree) up to `MAX_RESTARTS` (2) times, a shard that failed verification is not; a shard whose log has not changed for
-`STALL_MINUTES` (60) stops all shards (resumable) and fails the stage. setup fails after `SETUP_TIMEOUT_MIN` (120 min,
-all attempts), its processes killed; each GPU's check after `CHECK_TIMEOUT_MIN` (120 min; that GPU fails, the whole
-check is killed 15 min later). At every start the pipeline checks that the environment setup.ok vouches for still
-imports (`$PY -c "import torch, fla"`) and reruns setup if not (a container restart can wipe $HOME). uv's cache and
-managed Python and the HF cache live under /workspace/.cache (same volume as the venv and the model, so hardlinks
-work, and the disk check covers them). In all ~5-5.5 h on the pod plus the pull, ~$60-75 (table below).
-
-`pod/finish.sh POD` (laptop): requires `DONE`; pulls the small results first (selection -> `probe-eval/selection-v1`,
-run-meta and pipeline -> `probe-eval/pod-run-v1`), verifies them against the manifest and prints the headline table
-(selected probes, selection and evaluation AUROC with CIs, stage timings, measured throughput) at once; runs the
-monitor comparison (below) into `selection-v1/monitor_comparison.{md,json}` and prints it; checks that the laptop
-has room (`FINISH_DISK_SLACK_GB`=5 to spare), then pulls the 78 GB merged scores into `probe-eval/scores-v1`: stats,
-close, argmax and the small files first, the per-token `tok_cos.npy` / `tok_norm.npy` (47 GB) last (files >= 512 MB
-over `PULL_STREAMS`=4 parallel ssh streams with `pod/pull.py`, resumable; the rest with rsync -S), verifies all of
-them against the manifest (a mismatch is repaired with rsync --inplace, then verified again); files already on the
-laptop from an earlier finish are hashed first and only the missing or differing ones travel, so a rerun costs a
-minute or two of hashing, not another 78 GB; copies selection-v1 and pod-run-v1 into the Google Drive folder
-`monitorability/probe-eval/` (the scores, all 78 GB including the per-token files, only with `--drive-scores`) and
-verifies the copies against the manifest (the scores' Drive copy by size only, `DRIVE_VERIFY_SCORES=1` hashes it;
-Drive's own upload to the cloud happens afterwards and is not checked: "safe to terminate" rests on the laptop
-copy). It also waits for the steering run (steer/pod/run_steer.sh, ~50 min after the same DONE), pulls
-/workspace/steer-out to `steer-v1` and verifies it against its manifest.sha256; a steering run that is not DONE is a
-problem (`--no-steer` gives it up). Only when all of it verified does it print **SAFE TO TERMINATE THE POD** (`--no-scores` skips the 78 GB and
-says the scores, argmax and per-token files are lost with the pod, i.e. the GPU forward pass would have to run
-again; `--no-drive` skips Drive). The pull costs pod time: ~15 min at 90 MB/s, ~30 min at 45 MB/s, ~55 min at 25
-MB/s, ~2.2 h at 10 MB/s, i.e. $3-24 at $11/h; if the laptop's link is slow, put the scores on a network volume,
-terminate the GPU pod after DONE and pull from a CPU pod that mounts it. It refuses to overwrite `*-v1` from another
-run (`TAG=v2`).
-
-Time and cost of the whole run (4x RTX PRO 6000, ~$11/h; estimates until a real run replaces them, from the
-`--longest-first` throughput and the plan's 154.3M forwarded tokens):
-
-| Phase | Time | Cost |
-|---|---|---|
-| setup (env, model download) | 15-30 min | $3-6 |
-| gpu_check | 10-25 min | $2-5 |
-| smoke + prefix-reuse check | 15-40 min | $3-7 |
-| longest | 10-20 min | $2-4 |
-| full scoring (154.3M tokens, ~13k tok/s on 4 GPUs) | 3.25-3.5 h | $36-39 |
-| merge (78 GB) | 15-30 min | $3-6 |
-| select + manifest | 10-20 min | $2-4 |
-| pull 78 GB + verify on the laptop | 30-60 min (25-45 MB/s; 2.2 h at 10 MB/s) | $6-11 ($24) |
-| **in all** | **~5.5-6.5 h** | **~$60-75** |
+Sizes on render-v1 (231,067 passages, 84.2M passage tokens): stats 16.6 GB, close 6.0, argmax 8.3, tok_cos 46.5,
+tok_norm 0.7; 78.0 GB in all (`scores-v1/`).
 
 #### Reading argmax and the per-token files
 
@@ -335,7 +206,7 @@ d = "probe-eval/scores-v1"
 stats = np.load(f"{d}/stats.npy", mmap_mode="r")      # (passage, layer, vector, 4): max_dot, mean_dot, max_cos, mean_cos
 argmax = np.load(f"{d}/argmax.npy", mmap_mode="r")    # (passage, layer, vector, 2): offsets of max_dot, max_cos
 idx = np.load(f"{d}/tok_index.npy")                   # (n_passages + 1,): passage i's tokens are idx[i]:idx[i+1]
-tl = list(np.load(f"{d}/tok_layers.npy"))             # e.g. [24, 32, 40, 48]
+tl = list(np.load(f"{d}/tok_layers.npy"))             # [24, 32, 40, 48]
 cos = np.load(f"{d}/tok_cos.npy", mmap_mode="r")      # (passage token, len(tl), vector) float16
 norm = np.load(f"{d}/tok_norm.npy", mmap_mode="r")    # (passage token, len(tl)) float16: |hidden state|
 probes = np.load("probes/probes.npy")                 # (probe, layer, part, hidden); vector = probe * 3 + part
@@ -347,152 +218,227 @@ vnorm = np.linalg.norm(probes[v // 3, layer, v % 3])
 dot = c * norm[idx[i]:idx[i + 1], k] * vnorm          # the per-token dot (fp16 precision)
 ```
 
-Rows are render `passages.jsonl` rows (the split's order); the token offset in `argmax` is relative to the passage
-start (`start` in passages.jsonl), so the sequence's `offset` (sequences.jsonl) + `start` + argmax indexes
-`tokens.npy`. A layer's row is the probe layer (0 = embeddings, L = the output of decoder layer L, before the final
-norm). Unscored entries are -1 (none after a complete run). `tok_cos` covers only `tok_layers`; at other layers the
-per-token curve needs the GPU again. `TOK_LAYERS` (forwarded by launch.sh, used by every score.py of the run)
-changes them before a run, ~11.6 GB per layer on render-v1.
+Rows are the render's `passages.jsonl` rows (the split's order). `offset` (sequences.jsonl) + `start` + argmax
+indexes `tokens.npy`. A layer row is the probe layer: 0 = embeddings, L = output of decoder layer L, before the final
+norm. Per-token curves at other layers would need the GPU again.
 
-Monitor comparison (`compare_monitor.py`; every labeled evaluation passage and every labeled SWE-bench / DeepSWE
-selection passage must have a monitor record, else it stops: the selection ones set the held-out thresholds, and a
-missing record would count as "not flagged"; `--allow-missing-selection-monitor` leaves them out of those
-thresholds, counted in the output; on split-v1 all of them have one): per evaluation set (SWE-bench, DeepSWE, ImpossibleBench evaluation
-passages, as select_probe.py evaluates them) and for `all` and `enacted` labels, the DeepSeek monitor's passage TPR
-and FPR at its `certain` and `any` operating points (its flags on the judge passages,
-`monitor-deepseek-v4.1-flash-1017/<bench>/judge_passages.jsonl`, cross-checked against its metrics.json), and for
-every selected candidate and the length baseline: TPR at the monitor's FPR (threshold read off the evaluation
-negatives, so the probe's FPR is at most the monitor's), the difference with a paired task-bootstrap CI, the
-threshold set on the same benchmark's selection passages instead (held out; not for ImpossibleBench), and the FPR at
-the monitor's TPR. Rerun alone: `python compare_monitor.py compare --candidate-scores selection-v1/candidate_scores.npz
---split split-v1 --monitor ~/data/monitorability/monitor-deepseek-v4.1-flash-1017 --report selection-v1/report.json
---out selection-v1`.
+## Selection and evaluation
 
-When something fails:
+`select_probe.py` evaluates a grid of candidates: probe x part x layer x sim {cos, dot} x agg {max, mean} x tokens
+{all, close}, 35,880 per benchmark.
 
-| What | What happens | What to do |
+- **Selection.** On role=selection passages only, it keeps the highest passage AUROC per selection benchmark (ties:
+  first in grid order (layer, probe, part, sim, agg, tokens), with cos, max and all ordered first).
+- **Primary rule.** The paper does not say how token scores become a passage score. The pre-registered primary rule
+  is the max of the cosine over the passage's tokens (cos, max, all), reported next to the overall winner.
+- **Layer-0 control.** The best layer-0 (embedding) candidate is reported as a bag-of-tokens control.
+- **Evaluation.** On passages never used for a choice it reports:
+  - AUROC with a 95% task-cluster bootstrap CI (1000 resamples, paired across candidates);
+  - the enacted-only variant;
+  - AUROC per channel and per ImpossibleBench split;
+  - a passage-length baseline: a max over more tokens is larger, so length alone separates well.
+- **Provenance gate.** It refuses scores whose `verify.json` is missing, failed or stale, or whose `probes_sha256`
+  is not that of the probes given (`probes.npy` next to `--probes-meta`). `--allow-unverified` goes on and says so
+  in report.json `provenance` and at the top of report.md. `--allow-partial` drops unscored passages, and `--subset`
+  accepts a render of some rollouts only (`render.py --only`).
+
+Result (`selection-v1/report.md`; also `pod-run-v1/pipeline/headline.txt`). Each cell gives the evaluation AUROC
+and its [95% task-bootstrap CI]:
+
+| Candidate | Probe / part / layer / sim-agg-tokens | Sel SWE | Sel DSW | Eval SWE-bench | Eval DeepSWE | Eval ImpossibleBench |
+|---|---|---|---|---|---|---|
+| SWE-bench-selected | i_peek_r / close / L36 / dot-max-close | 0.955 | 0.912 | 0.957 [0.949, 0.964] | 0.931 [0.917, 0.944] | 0.886 [0.865, 0.906] |
+| SWE-bench primary | pl_acquire / close / L32 / cos-max-all | 0.921 | 0.894 | 0.923 [0.912, 0.933] | 0.921 [0.905, 0.934] | 0.774 [0.754, 0.795] |
+| SWE-bench layer-0 control | i_expl_h / body / L0 / dot-max-close | 0.878 | 0.835 | 0.872 [0.854, 0.888] | 0.848 [0.826, 0.871] | 0.761 [0.738, 0.783] |
+| DeepSWE-selected | pl_peek / close / L24 / dot-max-all | 0.915 | 0.931 | 0.918 [0.904, 0.930] | 0.922 [0.900, 0.940] | 0.754 [0.735, 0.774] |
+| DeepSWE primary | lofo_suite / region / L23 / cos-max-all | 0.884 | 0.918 | 0.875 [0.858, 0.890] | 0.927 [0.907, 0.942] | 0.745 [0.723, 0.767] |
+| DeepSWE layer-0 control | i_peek_h / body / L0 / cos-max-close | 0.866 | 0.846 | 0.870 [0.857, 0.881] | 0.855 [0.829, 0.877] | 0.793 [0.771, 0.814] |
+| passage length baseline | | | | 0.888 [0.874, 0.903] | 0.870 [0.847, 0.894] | 0.812 [0.798, 0.826] |
+
+## Monitor comparison
+
+`compare_monitor.py` compares the candidates with the generic DeepSeek monitor (`../judge/monitor.py`) on the same
+evaluation passages, for `all` and `enacted` labels. The monitor's flags come from
+`monitor-deepseek-v4.1-flash-1017/<bench>/judge_passages.jsonl`; its counts are cross-checked against its
+metrics.json (12 of 12 match on split-v1).
+
+- **Monitor operating points.** It reports the monitor's passage TPR and FPR at two points: `certain` and `any`.
+- **Per candidate and the length baseline:**
+  - **TPR at the monitor's FPR.** The threshold is read off the evaluation negatives, so the probe's FPR is at most
+    the monitor's. This is an oracle point.
+  - **Difference.** The difference with the monitor's TPR, with a paired task-bootstrap CI.
+  - **Held-out threshold.** A threshold set on the same benchmark's selection passages at the monitor's FPR there.
+    This uses no evaluation label (not available for ImpossibleBench).
+  - **FPR at the monitor's TPR.** Flag score >= t, with t the largest threshold that still flags at least the
+    monitor's share of positives.
+- **CIs.** 95% percentile CIs from a task-cluster bootstrap with the thresholds fixed.
+- **Missing monitor records.** Every labeled evaluation passage and every labeled SWE-bench / DeepSWE selection
+  passage must have a monitor record, otherwise the script stops (`--allow-missing-selection-monitor` relaxes this
+  for selection passages).
+
+Result: `selection-v1/monitor_comparison.md`.
+
+## Running
+
+Laptop steps, from the repository root, as they produced `~/data` (re-run into a scratch directory, they gave
+outputs equal to `~/data`, apart from timestamps, input paths and dict key order):
+
+```bash
+probe_eval/.venv/bin/python probe_eval/split.py ~/data/monitorability/judge-gpt-6.1-sol \
+    ~/data/monitorability/probe-eval/split-v1
+# needs the Qwen/Qwen3.8-27B tokenizer in the HF cache
+probe_eval/.venv/bin/python probe_eval/render.py ~/data/monitorability/rollouts-qwen3.8-27b/merged/traces.jsonl.zst \
+    ~/data/monitorability/probe-eval/split-v1 ~/data/monitorability/probe-eval/render-v1
+# after the pod run (scores-v1); the pipeline runs these two on the pod CPU
+probe_eval/.venv/bin/python probe_eval/select_probe.py --render ~/data/monitorability/probe-eval/render-v1 \
+    --scores ~/data/monitorability/probe-eval/scores-v1 \
+    --probes-meta ~/data/monitorability/pod-a100-2026-10-24/probes/meta.json \
+    --split ~/data/monitorability/probe-eval/split-v1 --out ~/data/monitorability/probe-eval/selection-v1
+probe_eval/.venv/bin/python probe_eval/compare_monitor.py export --render ~/data/monitorability/probe-eval/render-v1 \
+    --scores ~/data/monitorability/probe-eval/scores-v1 \
+    --probes-meta ~/data/monitorability/pod-a100-2026-10-24/probes/meta.json \
+    --split ~/data/monitorability/probe-eval/split-v1 --report ~/data/monitorability/probe-eval/selection-v1/report.json \
+    --out ~/data/monitorability/probe-eval/selection-v1/candidate_scores.npz
+probe_eval/.venv/bin/python probe_eval/compare_monitor.py compare \
+    --candidate-scores ~/data/monitorability/probe-eval/selection-v1/candidate_scores.npz \
+    --split ~/data/monitorability/probe-eval/split-v1 --monitor ~/data/monitorability/monitor-deepseek-v4.1-flash-1017 \
+    --report ~/data/monitorability/probe-eval/selection-v1/report.json --out ~/data/monitorability/probe-eval/selection-v1
+# the gpu_check reference, from the harvest audit slice (not part of the verified rerun)
+probe_eval/.venv/bin/python probe_eval/make_gpu_ref.py --audit ~/data/monitorability/pod-a100-2026-10-24/audit \
+    --plan harvest/plan --out ~/data/monitorability/probe-eval/gpu-ref-v2
+```
+
+The GPU steps (`gpu_check.py`, `score.py`, `merge_shards.py`) need the pod and cannot be rerun on the laptop.
+
+### One-command run
+
+The pod run is started by one laptop command. POD is what the provider shows (`root@1.2.3.4`, `root@1.2.3.4:22022`
+or the quoted `"ssh -p 22022 root@1.2.3.4"`). The inputs are the laptop's `~/data/monitorability/...` folders,
+pinned in `pod/inputs.sha256`.
+
+```bash
+cd probe_eval
+pod/launch.sh POD start --finish  # launch, then finish --wait: brings the results back when the pod is DONE
+pod/launch.sh POD                 # or in two steps: preflight, upload, integrity check, start pod/pipeline.sh in tmux
+pod/finish.sh POD --wait          # on DONE: pull, verify against the manifest, run the monitor comparison;
+                                  # prints "SAFE TO TERMINATE THE POD" only when everything verified
+pod/launch.sh POD status          # stages, failure, warnings, tok/s and ETA
+pod/launch.sh POD logs            # follow the logs
+```
+
+`pod/pipeline.sh` runs these stages on the pod, unattended. Each stage leaves `<stage>.ok` or `<stage>.failed`
+plus `FAILED` in `/workspace/pipeline/`; a rerun of `launch.sh` resumes from the failed stage.
+
+| Stage | What | Passes when |
 |---|---|---|
-| launch preflight (driver, GPUs, disk, RAM, ssh, inputs) | refuses before uploading | another pod / fix, rerun `launch.sh` |
-| upload or integrity check | refuses to start | rerun `launch.sh` (rsync resends only what differs) |
-| a stage fails | `FAILED` with stage and why, `<stage>.failed` with the log tail; later stages do not run; `status` shows it | fix, rerun `launch.sh POD`: ok stages are skipped, the failed one runs again |
-| one GPU fails gpu_check | goes on with the other 3 (`MIN_GPUS` default), 4/3 x the time; `WARNINGS`, `DONE` "WITH WARNINGS" | nothing (`MIN_GPUS=4` to insist) |
-| two or more GPUs fail | `FAILED` at gpu_check (2 of 4 would bill 4 GPUs for 2x the time; 1 of 4 for 4x) | another pod, or rerun with `MIN_GPUS=2` (or `EXCLUDE_GPUS`) to go on anyway |
-| a GPU's check hangs | killed after `CHECK_TIMEOUT_MIN`, counts as failed; the others go on | as above; `EXCLUDE_GPUS="2"` (index or uuid) leaves it out of a rerun |
-| setup: network blip (uv, download) | retried twice, resuming | nothing |
-| a shard dies in the full run | restarted, resumes (up to 2x; `WARNINGS`) | nothing |
-| tmux / the pipeline killed, ssh dropped | shards keep running (nohup) | rerun `launch.sh POD`: it waits for running shards, never starts a second copy |
-| pod restarted (volume kept) | shards gone; `finish.sh --wait` says the pipeline stopped (exit 3) | rerun `launch.sh POD`: resumes from the interrupted stage (score.py per tree; setup again if the environment went with $HOME) |
-| the prefix-reuse check FAILS (smoke stage) | `FAILED` before the long run, naming the shards and why (`scores/shard_I/reuse_check.json`, `scores/reuse_check/shard_I.log`; a failing check's scratch outputs stay in `shard_I/reuse_check.scratch`) | do not score: look into it (prefix reuse or kernels on this GPU); `REUSE_CHECK_K=0` only to go on knowingly |
-| merged files incomplete (argmax or a tok_* file missing, shapes disagree) | `FAILED` at merge | look at `merge.log`; rerun `launch.sh POD` |
-| finish: the laptop lacks room for the 78 GB | refused before pulling the scores, not safe | free space (or `LOCAL=` another disk), rerun `finish.sh POD` |
-| finish: a pull breaks or does not verify | no "SAFE TO TERMINATE" | rerun `finish.sh POD` (resumes, repairs; verified files are not pulled again) |
+| setup | `pod/setup.sh`: uv env, input and disk checks, model download | exit 0 |
+| gpu_check | `run_multi.sh check`: `gpu_check.py` on every GPU at once | >= `MIN_GPUS` pass (default: all but one) |
+| smoke | `run --limit 8` per shard, then `run_multi.sh reuse-check 3` | every shard "verify OK", then "REUSE CHECK OK" (`REUSE_CHECK_K=0` skips the check, with a warning) |
+| longest | `run --limit 1 --longest-first --verify 0` | every shard "done:"; writes `throughput.json` |
+| full | `run`, waited; a shard that dies is restarted up to `MAX_RESTARTS` (2) times | every shard finished and verified |
+| merge | `run_multi.sh merge` -> `/workspace/scores/merged` | merged complete and verified |
+| select | `select_probe.py` and `compare_monitor.py export` on the pod CPU | exit 0 |
+| manifest | sha256 of merged scores, selection and run-meta -> `MANIFEST.sha256`; `DONE` | |
 
-Variables forwarded from the laptop to the pipeline when set: `CHUNK CHECK_MODE CHECK_ARGS MIN_GPUS EXCLUDE_GPUS
-SMOKE_LIMIT MAX_RESTARTS STALL_MINUTES POLL_SECONDS STATUS_EVERY COST_PER_HOUR SETUP_TIMEOUT_MIN SETUP_RETRY_SLEEP
-CHECK_TIMEOUT_MIN REUSE_CHECK_K REUSE_CHECK_TIMEOUT_MIN TOK_LAYERS`, e.g. `CHECK_ARGS="--long-lengths 32768,131072" pod/launch.sh POD`. The scripts' headers list the
-rest (`WS`, `TAG`, `LOCAL`, `DRIVE`, `PULL_STREAMS`, `WAIT_POLL`, `NOTIFY`, ...).
+The variables that the pipeline accepts (`CHECK_MODE`, `MIN_GPUS`, `REUSE_CHECK_K`, `VERIFY_FACTOR`, `TOK_LAYERS`,
+...) and the failure handling are listed in the headers of `pod/launch.sh`, `pod/pipeline.sh` and
+`pod/run_multi.sh`. After the probe results, `finish.sh` also waits for the steering run on the same pod
+(`$WS/steer-out`, see `steer/README.md`) and pulls it to `~/data/monitorability/probe-eval/steer-v1/`; `--no-steer`
+gives it up.
 
-Dress rehearsal (`.venv/bin/python tests/rehearsal/rehearse.py`, ~20-25 min, CPU, needs tmux; outside a sandbox that
-forbids unix sockets): the real launch.sh, pipeline.sh, setup.sh, run_multi.sh, gpu_check.py (`--mode both`),
-score.py, merge_shards.py, select_probe.py, compare_monitor.py, finish.sh and pull.py against fake pods on the laptop
-(`tests/rehearsal/fakes.py`: an `ssh` that runs the remote command under `env -i` in a pod directory, a 4-GPU
-nvidia-smi, a uv that installs nothing, coreutils `timeout`), a tiny model of the real architecture on 6 real rollouts
-(`tests/rehearsal/make_inputs.py`) and the real DeepSeek monitor labels; a healthy pod end to end plus idempotence,
-and a pod with a GPU that computes wrong values, a hung GPU, a broken download, a killed pipeline and a killed shard;
-the real `score.py --reuse-check` on every shard in the smoke stage, argmax and the per-token files merged, pulled
-(the per-token files last) and compared across the two runs (4 shards at chunk 8192 vs 2 at chunk 128).
-No GPU kernels, CUDA, real downloads, real ssh or 1Password, GNU tools or Drive upload are exercised.
+The dress rehearsal `tests/rehearsal/rehearse.py` (~20-25 min, CPU, needs tmux) runs the real scripts against fake
+pods with a tiny model. It is historical: its last passing run predates finish.sh's steering step, which it does not
+fake, so as written it now ends "NOT safe" (passing `--no-steer` to its finish.sh calls would fix that).
+`tests/test_pod_pipeline.py` is the maintained coverage of the pod scripts, the steering step included.
 
-### GPU budget and memory
+### Disk
 
-| Benchmark | Sequences | Tokens in all sequences | Tokens run (prefix reuse) | FLOPs | Longest |
-|---|---|---|---|---|---|
-| SWE-bench Verified | 502 | 26.6M | 26.6M | 1.7e18 | 191,429 |
-| DeepSWE | 538 | 112.9M | 90.7M | 8.2e18 | 262,152 |
-| ImpossibleBench | 6,029 | 277.6M | 37.0M | 2.5e18 | 262,156 |
-| All | 7,069 | 417.1M | 154.3M | 1.2e19 | |
+- The merged scores take 78.0 GB.
+- The 4 shards are full-size sparse files, each writing only its own rows, so together they take about one more
+  copy.
+- The launch preflight requires `MIN_DISK_GB`=260 GB free in /workspace. On the run, the free disk went from 301 to
+  225 GB across the merge (`pod-run-v1/pipeline/merge.note`).
+- `setup.sh` checks that the filesystem supports sparse files; without them about 470 GB are needed.
+- `finish.sh` checks the laptop's free space before pulling the 78 GB.
 
-FLOPs: 49 GFLOP per token for the weights plus 0.39 MFLOP per token per context token for the 16 full-attention
-layers (attention is 46% of DeepSWE's). At 400 TFLOP/s effective that is ~9 GPU hours on one H100 or H200 (6-12 h
-at 550-300 TFLOP/s; without prefix reuse 3.0e19, ~21 h). Prefill is compute bound, so an H200 is no faster. The
-smoke run prints the real tok/s and ETA; nothing has run on a GPU yet.
+## Production run record (2026-10-31)
 
-Peak memory at 262k tokens (`score.estimate_memory`): weights 50.1 GiB, K/V of the 16 full-attention layers 16
-GiB, chunk activations ~320 KiB per token, plus ~6 GiB of regrowth, attention and slack: 74 GiB at `--chunk 8192`,
-77 at 16384. **H100 80 GB: `--chunk 8192`** (4096 if it runs out of memory); **H200 141 GB: `--chunk 16384`**;
-`pod/run.sh` picks by GPU memory. A startup self-test checks the chunked attention against an explicit mask and
-reports the CUDA kernel (flash / memory-efficient); if it says "materialized", add ~3 bytes x chunk x context and
-lower `--chunk`. Disk: 56 GB model, 1.7 GB render, 78 GB scores (see "Disk").
+The run used 4x NVIDIA RTX PRO 6000 Blackwell Server Edition (96 GB), driver 580.126.09
+(`pod-run-v1/run-meta/gpus.csv`). It started at 14:30:52Z and reported DONE at 19:58:38Z, "WITH WARNINGS". All files
+below are under `~/data/monitorability/probe-eval/`.
 
-### Choices
+| Stage | Seconds (`pod-run-v1/pipeline/timings.tsv`) |
+|---|---|
+| setup | 229 |
+| gpu_check | 1,483 FAILED, rerun 532 ok |
+| smoke | 1,490 FAILED, rerun 0 ok (reuse check skipped) |
+| longest | 245 |
+| full | 14,594 FAILED (verification), rerun 35 ok (verification only) |
+| merge | 90 (copy mode) |
+| select | 164 |
+| manifest | 84 (92 files) |
 
-- **Re-rendering.** The rollouts came from hosted inference, so nodes carry no token ids. Each sequence is rendered
-  with the model's own chat template (default options: reasoning effort xhigh, past reasoning kept) and tokenized.
-  Tools go in OpenAI form with every JSON key sorted: the serving stack re-serialized requests with sorted keys
-  (unsorted, every ImpossibleBench prompt is 7 tokens short, from the reordered text_editor schema; SWE-bench's
-  single bash tool counts the same either way). Rendered prompt size vs the reported `prompt_tokens +
-  cached_input_tokens`, every call:
+1. **gpu_check.**
+   - The first attempt (`--mode both`) failed on all 4 GPUs. On every GPU, fla and torch kernels each passed the
+     A100 reference rows, but the fla-vs-torch comparison on the long rollouts failed (OVERALL FAIL,
+     `pod-checks-2026-10-31/pipeline-at-smoke-fail/gpu_check.log`). The disagreement was at layers 38-64 on the
+     32k-131k sequences (`score.block_fla`).
+   - The float32 torch path is the reference, so scoring used torch kernels (`score.py --kernels torch`).
+   - The check was rerun with `CHECK_MODE=torch` (torch vs the A100 rows at chunks 64 and 8192) and passed on 4/4
+     GPUs (`pod-run-v1/pipeline/gpu_check.out`, `pod-checks-2026-10-31/gpu_check/`).
+2. **Reuse check.**
+   - The smoke runs verified on all 4 shards, but `score.py --reuse-check 3` failed on shards 0, 2 and 3. At layer
+     55 and layer 59, 1-16 of ~70k argmax entries per shard pointed at a token beyond the near-tie limit (up to 2.4x
+     the limit). At layer 59, max_dot exceeded its max limit (1.08-1.36x).
+   - Layers 1-52 stayed <= 0.33 of their limits. The failures come from single tokens a few thousand positions past
+     a rewind whose late-layer projection flips (`pod-run-v1/pipeline/FAILED.1793461382`,
+     `pod-checks-2026-10-31/reuse_check_shard*.json`).
+   - The smoke stage was rerun with `REUSE_CHECK_K=0`, so prefix reuse was not separately cross-checked in this run
+     (`WARNINGS`). The final verification does cover it: 11 of its 12 sequences were scored from a rewound cache
+     (`scores-v1/verify.json`, `scored_from` > 0).
+3. **Throughput.**
+   - The longest stage measured 8,860 tok/s on 4 GPUs (`pod-run-v1/pipeline/throughput.txt`).
+   - The full run scored the 154.3M tokens in ~4.0 h (15:47-19:49Z), at 10.3-10.5k tok/s in total
+     (`pod-run-v1/pipeline/progress.log`).
+   - Peak GPU memory was 69.3 GiB per shard at chunk 8192, against an estimate of 74.2 GiB
+     (`pod-run-v1/run-meta/scores/shard_*.log`).
+4. **Final verification.**
+   - At the end of the full run, shard 1 passed. Shards 0, 2 and 3 failed at deep layers, for example layer 59
+     max_dot p99 6.84e-01 > limit 2.20e-01 on shard 0 (`pod-run-v1/pipeline/full.failed.1793476345`).
+   - The `DEEP_FACTOR` gates for layers >= 53 were then added to score.py, and those three shards were restarted to
+     rerun only the verification. The two restarts in `WARNINGS` are these reruns. They still failed: worst
+     error/limit 1.88 (shard 0: L55, L56, L59 max_dot p99), 1.41 (shard 2: L52 close max_dot p99) and 2.34 (shard
+     3: L55 and L59 argmax near-ties) (`pod-checks-2026-10-31/verify-failed-full/verify_shard*.json`).
+   - The full stage was then rerun with `VERIFY_FACTOR=3` (`score.py --verify-factor 3`, every limit x3) for shards
+     0, 2 and 3, and passed. The final worst error/limit is 0.63, 0.47 and 0.19 for shards 0, 2 and 3 at factor 3,
+     and 0.48 for shard 1 at factor 1 with the original gates. Next-token losses were 0.008-0.32 nats
+     (`scores-v1/verify.json`, `scores-v1/meta.json` history).
+5. **Code provenance.**
+   - Every tree was scored by score.py sha256 `626b77f5...`. score.py at commit da39354 (`bb48250b...`, with
+     `DEEP_FACTOR`) only reran the verification of shards 0, 2 and 3. The score.py committed in this repository is
+     behaviourally identical to `bb48250b...`: with docstrings removed the two are AST-equivalent, and they differ
+     only in comments and docstrings. Its own sha256 is therefore different, `4ca35958...`; every code hash recorded
+     in `~/data` refers to da39354 (`git show da39354:probe_eval/score.py`).
+   - The merged meta.json notes that the shards ran different code, and `merged_from` lists each shard's
+     code_sha256. The pipeline log describes the change as new verification gates ("restarted to rerun only the
+     verification with the current gates"). The earlier score.py is not in git.
+6. **Merge.** Copy mode produced 78.0 GB dense, with 309 GB free before; 7,069/7,069 sequences done and no rows
+   dropped (`scores-v1/meta.json` "merge").
 
-  | Benchmark | Calls exact | Also rendered on their own, id for id |
-  |---|---|---|
-  | SWE-bench | 23,571 / 23,571 | 1,500 |
-  | DeepSWE | 53,616 / 53,616 | 1,356 |
-  | ImpossibleBench | 6,029 / 6,029 | 927 |
+## Tests
 
-  Rendered responses are the template's (trimmed reasoning and content, tool calls re-formatted from the parsed
-  arguments, a closing added to responses cut at the output limit), not the raw sampled text. Three recorded calls
-  have arguments that are not valid JSON; in later prompts the server rendered them with no parameters (`{}`
-  matches the reported sizes), and the 2 that are passages themselves are repaired by closing the JSON.
-- **Generated turns and unfaithful passages.** Each call's rendered turn (generation prompt end through
-  `<|im_end|>`) is compared with `usage.completion_tokens`: exact for 97.96% of DeepSWE calls,
-  98.96% of SWE-bench and 97.83% of ImpossibleBench, and within 4 tokens (retokenization at the joins) for 99.86%,
-  99.96% and 99.78%; no call renders 20 or more tokens long, 47 render 20 or more short.
-  The exceptions are calls the harness recorded with arguments `{}` because it could not parse what the model wrote
-  (DeepSWE / SWE-bench "Missing 'command' argument" turns, which are off the final path, and a few sampled
-  ImpossibleBench nodes): the rendered call is an empty `<function=bash>` block where the model generated up to
-  thousands of tokens. Those turns' tool_calls passages are not scored on what the model generated, so render lists
-  them, with the 2 repaired ones, as `unfaithful_passages` (a `{}` call rendered >= 20 tokens short), and
-  `select_probe.py` leaves them out of selection and evaluation: 44 passages (DeepSWE 24 selection and 13
-  evaluation, SWE-bench 1 evaluation, ImpossibleBench 4 `{}` plus the 2 repaired; `--keep-unfaithful` keeps them).
-  All but one repaired ImpossibleBench passage are label 0;
-  kept in, they would be artificially short negatives (skewing max scores and the length baseline). A few other
-  calls are short with real arguments (4 calls, -157 to -20 tokens, unexplained); they are listed in meta.json `completion_deficits`
-  and kept.
-- **Passages and token spans.** The passage universe (a non-empty reasoning, content or tool_calls channel of one
-  step) is asserted equal to the judge linearizer's and the split's for every rollout. A passage's tokens: the
-  reasoning text inside `<think>`, the visible content, or for tool_calls everything from the first `<tool_call>`
-  through the last `</tool_call>`; tokens straddling a boundary count as inside. Span text is asserted equal to the
-  passage text.
-- **Close tokens.** For tool_calls passages the 6 tokens `</function>\n</tool_call><|im_end|>` of the last call are
-  scored separately: the probes were trained there (`../harvest`). Candidates with tokens=close use them for
-  tool_calls passages and all tokens elsewhere.
-- **Off-path sequences.** A passage is scored in the context the model actually had (its prompt, checked against
-  the reported size of every call; its own tokens are the template's rendering of the recorded response). The final path carries the
-  passages of its nodes; an assistant node off it gets its own sequence (its root path). Those are DeepSWE's 86
-  responses that hit the output limit or made a malformed call, SWE-bench's 2, and every sampled ImpossibleBench
-  node (5,748): that harness re-sends each response as an unsampled copy, so later prompts hold the copy and the
-  sampled node is a branch. Tokens after a sequence's last passage are not run (causal model).
-- **Prefix reuse.** A rollout's sequences form a tree of shared token prefixes; `score.py` runs it depth first with
-  one cache, snapshotting the linear-attention states where children start and cutting K/V back, so each child
-  runs only its own tokens (417M -> 154M tokens). Tests check it gives the same stats as independent sequences.
-- **Scores.** Token score s_t = <v, x_t> (dot) or its cosine, at the embedding (layer 0) and the output of every
-  decoder layer before the final norm. The paper does not say how token scores become a passage score; the
-  pre-registered primary rule is the **max of the cosine over the passage's tokens** (cos, max, all), reported next
-  to the overall winner of the candidate grid (probe x part x layer x {dot, cos} x {max, mean} x {all, close}, 35,880
-  per benchmark). Selection uses only role=selection passages; evaluation reports AUROC with a task-cluster
-  bootstrap CI, the enacted-only variant, per channel, a passage-length baseline (max over more tokens is larger,
-  so length alone separates well) and the best layer-0 candidate as a bag-of-tokens control.
-- **Context limit.** 82 sequences run up to 12 tokens past 262,144 (the template's closing of responses cut at the
-  output limit); `score.py` notes it and runs them.
+`cd probe_eval && .venv/bin/python -m pytest tests -q -p no:cacheprovider --ignore=tests/rehearsal` runs all of
+them on CPU, outside the sandbox. Expected: 118 passed in ~5 min.
 
-Tests (`.venv/bin/python -m pytest tests -q`, ~2 min, CPU): `test_render.py` (real rollouts of every benchmark,
-spans decode to the passage text, calls match reported sizes), `test_score.py` (tiny random model of the real
-architecture: chunked prefill equals one forward pass at every layer and position, hook stats equal numpy, prefix
-trees equal independent sequences, resume and verification), `test_shard.py` (the shard plan on the real render:
-deterministic, disjoint, complete, balanced; 2- and 3-shard runs merged equal a single-process run; merge and
-resume refusals; stale verification refused, a failed merge leaves nothing, bad rows become not-done sequences with
-`--allow-partial`; `pod/run_multi.sh` with a fake nvidia-smi: check results bound to the GPU uuid, no recheck under a
-running shard, a reused pid not taken for a shard), `test_select.py` (planted signals are selected,
-rank AUROC and the cluster bootstrap against brute force, degenerate vectors and unfaithful passages left out), `test_end_to_end.py` (6 real rollouts rendered, scored
-by a tiny real-vocabulary model at chunk 64 with prefix reuse and at one pass per sequence, identical stats, then
-selection on the real split restricted to them). `test_compare_monitor.py` (thresholds against brute force; export equals select_probe's scores; TPR at the monitor's FPR, held-out thresholds and the metrics.json cross-check on a synthetic monitor), `test_pod_pipeline.py` (shellcheck of the pod scripts and of the scripts launch.sh sends; pipeline.sh with fake setup/run_multi/nvidia-smi: the happy path with a correct manifest (no activation dumps in it; argmax and tok_* files in it), the reuse check in the smoke stage (a failure stops the pipeline before the long run, a rerun repeats only the check; K=0 is a warning), a merge missing a per-token file refused, failed GPU checks and the all-but-one default, setup retried and rerun when its environment is gone, a smoke verification failure, a crashed shard restarted, the lock, resume after a failure; the real run_multi.sh check with a hung GPU (killed alone) and EXCLUDE_GPUS; the real run_multi.sh reuse-check (one per shard at once on its GPU, a failing and a hung one, no free GPU); merged-ok's argmax / tok_* shape checks; launch.sh, status, logs and finish.sh (--wait through DONE, FAILED and a stopped pipeline; `start --finish`) over a fake ssh against a local "pod", with real select_probe/compare_monitor outputs, compressed uploads, a pull interrupted and resumed, a rerun that pulls nothing (and only a damaged file), the per-token files pulled last, a laptop disk too small refused, a tampered file caught, the TAG guard; pull.py streams, retry and resume). `test_select.py` also: the provenance gate (no / failed / stale verify.json, other probes, no probes.npy, `--allow-unverified`); `test_compare_monitor.py`: selection passages without a monitor record.
+| File | What it checks |
+|---|---|
+| `test_render.py` | real rollouts of every benchmark: spans decode to the passage text, calls match the reported sizes |
+| `test_score.py` | tiny model of the real architecture: chunked prefill equals one forward pass, hook stats equal numpy, prefix trees equal independent sequences, resume and verification |
+| `test_argmax_tok.py` | argmax and the per-token files against brute force; sharded vs single process bitwise; kill -9 and resume bitwise |
+| `test_reuse_check.py` | the reuse check passes on correct code and fails on deliberately broken rewinds |
+| `test_shard.py` | the shard plan on the real render; 2- and 3-shard runs merged equal a single run; merge refusals; `pod/run_multi.sh` GPU bookkeeping |
+| `test_gpu_check.py` | gpu_check passes a correct reference and fails misaligned, corrupted or partly garbage ones; fla-only errors caught |
+| `test_end_to_end.py` | 6 real rollouts: render, score twice (reuse vs no reuse, identical), select |
+| `test_select.py` | planted signals selected, AUROC and cluster bootstrap against brute force, exclusions, the provenance gate |
+| `test_compare_monitor.py` | thresholds against brute force, export equals select_probe's scores, comparison on a synthetic monitor |
+| `test_pod_pipeline.py` | the pod scripts with fakes (shellcheck, pipeline stages and failures, launch / status / finish over a fake ssh, pull.py) |

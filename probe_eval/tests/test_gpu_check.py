@@ -1,12 +1,9 @@
-"""gpu_check.py on a tiny random model of the real architecture (CPU), always through its command line, so the
-fla blocking and the kernel binding are those of a real run.
+"""gpu_check.py through its command line on a tiny random model (CPU).
 
-A reference made with a plain full forward passes; the same reference misaligned by one position, with corrupted
-values at one layer, or with a few garbage rows in one trace, fails. --mode both runs with a fake `fla` package on
-PYTHONPATH (the torch code under fla's name, optionally with an error injected into its output): the bindings
-are fla and transformers' torch code respectively; an injected error that only hits positions past the first
-64-token block of each call, which the short reference traces barely reach, is caught by the long-sequence
-comparison; and a child that writes no report makes the run exit 2 instead of reusing an earlier report."""
+Asserts: a reference from a plain forward passes; one misaligned by a position, corrupted at one layer, or with a
+few garbage rows in one trace fails. --mode both with a fake `fla` package: the bindings are checked, an error
+injected only past the first 64-token block of each call is caught by the long-sequence comparison, and a child
+that writes no report makes the run exit 2."""
 
 import importlib.util
 import json

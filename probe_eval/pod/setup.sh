@@ -4,9 +4,9 @@
 #              already downloaded them)
 #   RENDER     render.py output copied from the laptop (default /workspace/render)
 #   PROBES     train.py output (default /workspace/probes)
-#   OUT        scores directory (default /workspace/scores; on render-v1 one full copy is ~78 GB: stats 16.6 + close
-#              6.0 + argmax 8.3 + tok_cos 46.5 + tok_norm 0.7; with several GPUs it holds the shards and the merged copy,
-#              see pod/run_multi.sh and README "Disk")
+#   OUT        scores directory (default /workspace/scores; one full copy is ~78 GB on render-v1: stats 16.6 + close
+#              6.0 + argmax 8.3 + tok_cos 46.5 + tok_norm 0.7; with several GPUs it holds the shards and the merged
+#              copy, see README "Disk")
 #   TOK_LAYERS score.py --tok-layers (default score.py's 24,32,40,48; "none": no per-token files): sizes the disk check
 #   GPU_REF    gpu_check.py reference copied from the laptop (default /workspace/gpu-ref, from the laptop's
 #              ~/data/monitorability/probe-eval/gpu-ref-v2)
@@ -52,11 +52,10 @@ echo "$n_gpu GPUs"
 # baseline statistic gpu_check.py gates on (an older bundle lacks some and would fail on every GPU).
 uv run python pod/check_gpu_ref.py "$GPU_REF"
 
-# Disk. stats.npy, close.npy, argmax.npy and the per-token tok_cos.npy / tok_norm.npy are memory maps that fill up:
-# a single run needs the full size (~78 GB on render-v1); with N GPUs every shard has full-size files of which it
-# writes only its own rows, ~1/N of the size on a filesystem with sparse files and the full size on one without, and
-# the merge writes one more full copy (counted in full: the worst case, while the shards are still there). Each
-# shard's reuse check (smoke stage) writes a scratch copy of a few trees (~2 GB per shard allowed).
+# Disk. The score arrays are memory maps that fill up: one run needs the full size. With N GPUs every shard has
+# full-size files of which it writes only its own rows (~1/N of the size with sparse files, the full size without),
+# and the merge writes one more full copy while the shards still exist. Each shard's reuse check (smoke stage) writes
+# a scratch copy of a few trees (~2 GB per shard allowed).
 mkdir -p "$OUT" "$MODEL_DIR"
 probe="$OUT/.sparse_probe"
 truncate -s 1G "$probe"

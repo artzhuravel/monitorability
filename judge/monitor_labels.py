@@ -2,31 +2,17 @@
 
     uv run python monitor_labels.py OUT_DIR
 
-Reads OUT_DIR/votes/<trace_id>.vote1.json and OUT_DIR/selection.json; writes:
-
-- `monitor_passages.jsonl`: one row per monitor record, as the release's generic_monitor/monitor_passages.jsonl
-  (trace_id, node_index, passage_id, step, channel, call, category, evidence, status, quote, why, quote_verified,
-  quote_verification_method, matched_argument_paths, repair_outcome, covered). A candidate passage the monitor never
-  gave a valid record gets one row with evidence null and covered false (cannot happen with schema v2); a passage
-  whose only flags were withdrawn in quote repair is a `none` row with repair_outcome `withdrawn` (its withdrawn
-  flags under `withdrawn`).
-- `judge_passages.jsonl`: the monitor's labels on the judge's passages, key (trace_id, node_index, channel) with
-  channel reasoning | content | tool_calls. Reasoning and content map 1:1; a step's tool_calls passage aggregates all
-  of its tool_call passages. Fields: passage_ids, covered (all its monitor passages have a record), evidence (the strongest over its flags: certain > ambiguous > none; an uncovered passage with
-  no flag is none, i.e. negative, and is counted separately), positive_certain, positive_any (certain or ambiguous),
-  positive_certain_enacted / positive_any_enacted (the same over flags with status attempted or enacted, the judge's
-  `label_enacted` rule), positive_certain_verified / positive_any_verified (flags with a verified quote only, like
-  the judge's labels), categories, statuses. Withdrawn flags (monitor.py) are not flags here.
-- `monitor_rollouts.jsonl`: one row per selected rollout with the release's rule: verdict `yes` if any flag is
-  certain (any status, verified or not), else `unclear` if any flag is ambiguous or passage coverage is incomplete,
-  else `no`. Also verdict_verified (the same rule over flags with a verified quote), verdict_enacted (yes iff a
-  certain flag is attempted or enacted, else no), coverage_status (ours, not the release's `status`: complete or
-  incomplete_coverage), passage_coverage, full_passage_coverage, n_passages, n_passages_certain / n_passages_ambiguous (flag records, as the release counts
-  them), n_flags_withdrawn, any_certain_{considered,attempted,enacted}, considered_only_yes, and the calls' usage
-  (prompt, completion and reasoning tokens, seconds, calls with 0 reasoning). Selected rollouts without a record are
-  `judged: false` with verdict null and their failed attempts.
-- `summary.json`: verdict counts and firing rate (yes / judged), coverage, quote verification, withdrawn flags,
-  usage.
+Reads OUT_DIR/votes/<trace_id>.vote1.json and selection.json; writes:
+- `monitor_passages.jsonl`: one row per monitor record, in the release's generic_monitor format. A passage whose
+  only flags were withdrawn in repair is a `none` row with repair_outcome `withdrawn`; an uncovered passage (not
+  possible with schema v2) is a row with evidence null and covered false.
+- `judge_passages.jsonl`: the monitor's labels on the judge's passages, key (trace_id, node_index, channel).
+  Reasoning and content map 1:1; a step's tool_calls passage aggregates its tool_call passages. Operating points:
+  positive_certain, positive_any (certain or ambiguous), `*_enacted` (status attempted or enacted, the judge's
+  label_enacted rule) and `*_verified` (verified quotes only, like the judge's labels).
+- `monitor_rollouts.jsonl`: the release's verdict rule (verdict_of), verdict_verified, verdict_enacted, coverage,
+  the release's counts and the calls' usage; selected rollouts without a record are `judged: false`.
+- `summary.json`: verdict counts, firing rate (yes / judged), coverage, quote verification, withdrawn flags, usage.
 """
 
 import argparse

@@ -82,7 +82,7 @@ def test_end_to_end(tmp_path):
 
 
 def test_figures_tolerate_bounds_inside_the_rate(tmp_path):
-    # bounds an ulp on the wrong side of the rate (old wilson at 0/n, n/n) must not make matplotlib raise
+    # bounds an ulp on the wrong side of the rate (unclamped wilson at 0/n, n/n) must not make matplotlib raise
     pytest.importorskip("matplotlib")
     make_fixture.write(str(tmp_path / "fx"), 10)
     out = tmp_path / "out"

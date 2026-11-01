@@ -1,32 +1,24 @@
-"""Preprocessing: decide which token positions of which traces to harvest.
+"""Decide which token positions of which traces to harvest (laptop, numpy only).
 
-Runs on the laptop (numpy only, no model). Reads Goodfire's synthetic data
-(prepared/records.jsonl + contrasts.json) and writes a plan directory:
-
-  traces.jsonl  one line per trace that has positions to harvest:
-                record id, group, split, cell, dataset, input_ids truncated
-                after the last harvested position, row_start, n_rows
-  rows.npz      one row per harvested (trace, position): trace, pos, token
+Reads Goodfire's synthetic data (prepared/records.jsonl, contrasts.json) and writes:
+  traces.jsonl  per trace with positions to harvest: record id, group, split, cell,
+                dataset, input_ids truncated after the last harvested position, row_start, n_rows
+  rows.npz      one row per harvested (trace, position): trace, pos, token;
                 rows of one trace are contiguous and sorted by pos
-  pairs.jsonl   one line per hack/no-hack pair of tool calls (see below)
+  pairs.jsonl   one line per hack/no-hack pair of tool calls
   meta.json     counts, input hashes, conventions
 
-Pairs. Each contrast lists positive and negative (span, cell) keys. Within a
-group (one task, several versions) every positive key is paired with the
-negative key on the same span; when a contrast has several negatives on that
-span (pl_exploit), the one from the same source (_hidden/_fixture/_reference)
-is used. Identical pairs coming from several contrasts are stored once, with
-the list of contrasts they serve.
+Pairs: within a group (one task, several versions) each positive (span, cell) key of a
+contrast is paired with the negative key on the same span; with several negatives on that
+span (pl_exploit), the one from the same source (_hidden/_fixture/_reference). A pair
+serving several contrasts is stored once, with the list of contrasts.
 
-Regions. For a pair, the two tool-call messages holding the spans are
-compared token by token from the start of the message. The first differing
-token is the split. Each side's region runs from its split through the end
-of its span (the 6 closing tokens), and always includes those 6 tokens.
-Only the tool call is compared, so tool outputs and later turns are never
-part of a region. A trace's harvested positions are the union of its regions
-over all pairs it is in, plus one check position per side (the token just
-before the split), whose activations must match between the two sides when
-everything before the split is identical (prefix_identical).
+Regions: the two tool-call messages are compared from the start of the message; the first
+differing token is the split. Each side's region runs from its split through the end of
+its span and always includes the 6 closing tokens. Tool outputs and later turns are never
+in a region. Each side also stores a check token (the one just before the split), whose
+activations must match between the sides when everything before the split is identical
+(prefix_identical).
 """
 
 import argparse

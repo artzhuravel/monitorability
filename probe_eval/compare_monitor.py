@@ -7,37 +7,24 @@
     python compare_monitor.py compare --candidate-scores selection/candidate_scores.npz --split split-v1 \\
         --monitor ~/data/monitorability/monitor-deepseek-v4.1-flash-1017 --out selection
 
-`export` needs the merged scores (stats and close, 23 of the 78 GB); its output (~1 MB per candidate) is all
-`compare` needs, so the comparison runs on
-the laptop before the merged scores arrive. Candidate scores come from select_probe.Data.scores, the same code the
-selection and evaluation use (tokens=close reads close.npy for tool_calls passages).
+`export` reads the merged scores through select_probe.Data.scores (the code selection and evaluation use) and
+writes ~1 MB per candidate, which is all `compare` needs, so the comparison runs without the 78 GB of scores.
 
-Passages (per evaluation set: SWE-bench, DeepSWE and ImpossibleBench evaluation), the ones select_probe.py evaluates:
-role=evaluation, label in {0, 1}, in a scored sequence, not listed as unfaithful by render.py. Variants: `all`
-(label 1 vs 0) and `enacted` (label_enacted 1 vs label 0), as in select_probe.py.
+Passages: those select_probe.py evaluates (role=evaluation, label 0/1, scored, not unfaithful), variants `all` and
+`enacted`. Monitor operating points: `certain` and `any` (certain or ambiguous), its flags in
+<monitor>/<benchmark>/judge_passages.jsonl. Every labeled evaluation passage, and every labeled SWE-bench / DeepSWE
+selection passage (they set the held-out thresholds), must have a monitor record, else it stops
+(--allow-missing-selection-monitor leaves such selection passages out, counted in the output).
 
-Monitor operating points: `certain` (any certain flag) and `any` (certain or ambiguous), the monitor's flags on the
-judge passages in <monitor>/<benchmark>/judge_passages.jsonl (positive_certain / positive_any), keyed by
-(trace_id, node_index, channel). Every labeled evaluation passage must have a record there, and so must every labeled
-selection passage of SWE-bench and DeepSWE, which set the held-out thresholds (a missing one would count as "not
-flagged" and bias the monitor's selection FPR): else it is an error. --allow-missing-selection-monitor instead leaves
-the selection passages without a record out of the held-out thresholds, counted in the output
-("selection_missing_monitor") and said in the markdown.
-
-For each candidate (and the passage-length baseline):
-- TPR at the monitor's FPR: threshold t = the (k+1)-th highest negative score, k = floor(FPR_monitor x n_neg), and a
-  passage is flagged when score > t, so the probe's FPR is at most the monitor's (ties at t are not flagged). The
-  threshold sees the evaluation labels (an oracle operating point, like reading a ROC curve).
-- Held-out threshold (SWE-bench and DeepSWE only): t is set the same way on that benchmark's selection passages at the
-  monitor's FPR on those selection passages, then applied to the evaluation passages (TPR and FPR there); no
-  evaluation label is used. ImpossibleBench has no selection passages: n/a.
-- FPR at the monitor's TPR: the lowest threshold flagging at least the monitor's share of positives (score >= t).
-- 95% CIs: percentile, task-cluster bootstrap (resampling tasks, thresholds fixed), for the probe's and the monitor's
-  TPR and their difference (paired: the same resamples).
-
-Cross-check: the monitor's tp / fp / positives / negatives on every labeled evaluation passage (unfaithful ones
-included, as the monitor's own report counts them) against <monitor>/metrics.json; a mismatch is reported, not fatal.
-
+For each candidate and the passage-length baseline:
+- TPR at the monitor's FPR: flag score > t, t = the (k+1)-th highest negative score with k = floor(FPR x n_neg), so
+  the probe's FPR is at most the monitor's. The threshold sees the evaluation labels (an oracle operating point).
+- Held-out threshold (SWE-bench, DeepSWE): t set the same way on that benchmark's selection passages at the
+  monitor's FPR there, then applied to the evaluation passages.
+- FPR at the monitor's TPR: flag score >= t, t = the largest threshold that still flags at least the monitor's
+  share of positives (threshold_at_tpr).
+- 95% CIs: percentile, task-cluster bootstrap with thresholds fixed; the probe-monitor TPR difference is paired.
+The monitor's counts are cross-checked against <monitor>/metrics.json (a mismatch is reported, not fatal).
 Outputs in --out: monitor_comparison.json and monitor_comparison.md.
 """
 

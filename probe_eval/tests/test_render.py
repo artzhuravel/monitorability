@@ -1,8 +1,6 @@
-"""Tests of render.py on real rollouts (a few per benchmark) and on synthetic conversations.
+"""render.py on real rollouts (a few per benchmark) and on synthetic conversations.
 
 Needs the local rollouts, the split and the Qwen3.8-27B tokenizer in the HF cache; skipped otherwise.
-
-    .venv/bin/python -m pytest tests/test_render.py -q
 """
 
 import collections

@@ -1,31 +1,19 @@
-"""Build the reference bundle for gpu_check.py from the A100 audit slice (run on the laptop).
+"""Build the reference bundle for gpu_check.py from the A100 audit slice (laptop).
 
-    python make_gpu_ref.py --audit ~/data/monitorability/pod-a100-2026-10-24/audit --plan ../harvest/plan \
+    python make_gpu_ref.py --audit ~/data/monitorability/pod-a100-2026-10-24/audit --plan ../harvest/plan \\
         --out ~/data/monitorability/probe-eval/gpu-ref-v2
 
 Inputs:
-  <audit>/ref_slice.npz, ref_slice.json  the stored A100 rows (harvest/extract.py, fla kernels, one full forward
-                                          without cache, bf16) of 8 short reference traces: "traces", "rows" (row
-                                          indices of plan/rows.npz) and layer_00..layer_64 (uint16 bf16 bits)
-  <audit>/fidelity/forward_bf16.json     independent CPU bf16 forward (torch kernels, eager attention) of 4 of
-                                          those traces against the same A100 rows (per-trace median errors)
-  <audit>/fidelity/mine_bf16_trace*.npy  that forward's activations at the stored positions (int16 bf16 bits,
-                                          (65, n_rows, 5120)), for per-position error quantiles
-  <plan>  harvest/plan: traces.jsonl (trace, id, row_start, n_rows, input_ids) and rows.npz (trace, pos, token)
-
+  <audit>/ref_slice.npz, ref_slice.json  the A100 rows (harvest/extract.py, fla kernels, bf16) of 8 short traces
+  <audit>/fidelity/forward_bf16.json     an independent CPU bf16 forward (torch kernels) of 4 of those traces,
+  <audit>/fidelity/mine_bf16_trace*.npy  its per-trace errors and its activations at the stored positions
+  <plan>                                 harvest/plan: traces.jsonl and rows.npz (positions and tokens)
 Output (<out>):
-  ref_acts.npy  uint16 bf16 bits (65, n_rows, 5120), the A100 rows in ref_slice order
-  ref.json      traces [{trace, id, input_ids, positions, ref_rows}] and baseline.layers[L]:
-                  cpu_rel_med      median over the measured traces of the per-trace median rel error
-                                   (forward_bf16.json rel_med, |cpu - a100| / |cpu|)
-                  cpu_rel_med_max  max over the measured traces of that median
-                  shift_rel_med    median over traces of a one-position shift's median rel error
-                  cpu_p90          90th percentile of the per-position rel error |cpu - a100| / |a100|, all
-                                   measured positions pooled
-                  cpu_p90_max      max over the measured traces of the per-trace 90th percentile
-                  cpu_rel_max      max per-position rel error over all measured positions
-                baseline.traces_measured lists the traces the CPU forward covered (4 of the 8); gpu_check.py applies
-                these per-layer limits to all 8 traces (the 4 measured traces' medians are within 1.3x of each other).
+  ref_acts.npy  uint16 bf16 bits (65, n_rows, 5120), the A100 rows
+  ref.json      traces [{trace, id, input_ids, positions, ref_rows}] and, per layer, the CPU-vs-A100 baseline
+                gpu_check.py gates on: cpu_rel_med / cpu_rel_med_max (median / max over the 4 measured traces of
+                the per-trace median error), cpu_p90 / cpu_p90_max (90th percentile of the per-position error,
+                pooled / worst trace), cpu_rel_max (max per-position error), shift_rel_med (a one-position shift)
 Every cross-check (row ranges, trace ids, positions, tokens) is asserted; the sha256 of both files is printed.
 """
 

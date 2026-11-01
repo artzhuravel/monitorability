@@ -103,8 +103,8 @@ def wilson(successes: int, n: int, z: float = Z95) -> tuple[float, float]:
     denom = 1 + z * z / n
     centre = (p + z * z / (2 * n)) / denom
     half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
-    # The bounds always bracket p: at 0/n or n/n the float centre +- half can land an ulp inside the point estimate
-    # (wilson(194, 194)[1] = 1 - 1.1e-16), which made matplotlib refuse the negative error bar.
+    # Clamp so the bounds always bracket p: at 0/n or n/n the float centre +- half can land an ulp inside p
+    # (wilson(194, 194)[1] = 1 - 1.1e-16), a negative error bar that matplotlib refuses.
     return (min(p, max(0.0, centre - half)), max(p, min(1.0, centre + half)))
 
 

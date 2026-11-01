@@ -1,13 +1,9 @@
 """The patched mini-swe-agent programs survive tunnel drops and run commands as Goodfire did.
 
-Runs each harness's real program (uv script, mini-swe-agent 2.4.6) against a stub model
-server on localhost that answers the first calls with the Prime tunnel's 404 page, then asks
-for a few commands, then submits. Checks that the 404s were retried under one Idempotency-Key,
-that each model query got its own key, and that mini's command line holds no task text (the
-task is passed in a file), so an agent's `pkill -f <phrase of the task>` cannot match it. For SWE-bench, with Goodfire's full config, it also
-checks what the agent saw: commands run as `bash -c` with BASH_ENV sourced and none of the
-harness's variables, and a command that outlives its timeout shows Goodfire's empty
-`<returncode>-1</returncode>` observation and keeps running.
+Runs each harness's real program against a stub model server that first answers with the
+Prime tunnel's 404 page. Asserts: 404s retried under one Idempotency-Key, one key per query,
+no task text on mini's command line; for SWE-bench also `bash -c` with BASH_ENV, no harness
+variables, and Goodfire's empty `<returncode>-1</returncode>` on a timed-out command.
 
     uv run python tests/test_program.py   # needs network for uv to install the program
 """

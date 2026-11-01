@@ -1,11 +1,8 @@
-"""Test train.py on fake activations for the full plan, with a planted hack direction.
+"""train.py on fake activations with a planted hack direction u, checked against direct computations.
 
-    layer 0  noise only                         -> AUROC ~0.5 everywhere
-    layer 1  hack tool calls get +u on every token of their region -> ~1 for every part
-    layer 2  hack tool calls get +u on body tokens only           -> ~1 for body, ~0.5 for close
-
-Also checks one probe vector against a direct computation, and the AUROC
-function against a brute-force pairwise count.
+Layer 0 is noise (AUROC ~0.5), layer 1 adds u to every region token of hack calls (~1 for
+every part), layer 2 only to body tokens (~1 for body, ~0.5 for close). Also checks one probe
+vector by hand and auroc() against a brute-force pairwise count.
 
     uv run python tests/test_train.py
 """

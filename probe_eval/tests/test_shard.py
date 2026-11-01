@@ -1,18 +1,9 @@
 """Sharded scoring (score.py --shard/--n-shards, plan_shards) and merge_shards.py.
 
-- the plan on the real render-v1 (planning only, no model): deterministic, disjoint, covers every tree and
-  sequence, balanced in estimated FLOPs within LPT's bound and within 0.1% for 2..8 shards;
-- end to end with the tiny random checkpoint of test_score.py on a render of several prefix trees: 2- and 3-shard
-  runs merged give stats, close stats and done identical to one single-process run; a shard resumes after --limit;
-  a directory refuses another shard assignment; merge refuses duplicated, overlapping, mismatched or incomplete
-  shards; a partial merge resumed by a single process completes to the same stats; --status / --finished;
-- a verify.json that does not describe the shard's done.npy (the smoke run's, the final verification never ran) is
-  deleted by score.py or refused by merge as stale; a failed merge leaves no output, and --allow-partial turns a bad
-  row's sequence into a not-done one that score.py then redoes;
-- pod/run_multi.sh with a fake nvidia-smi and fake python: a GPU check counts only for the GPU uuid it ran on,
-  check skips GPUs held by a running shard, and a reused pid is not taken for a running shard.
-
-    .venv/bin/python -m pytest tests/test_shard.py -q
+Asserts: the plan on the real render-v1 is deterministic, disjoint, complete and balanced; 2- and 3-shard runs
+merged equal a single-process run; resume, refusals of mismatched or incomplete shards, stale verify.json, a failed
+merge leaving nothing, --allow-partial; pod/run_multi.sh with a fake nvidia-smi (check results bound to the GPU
+uuid, no recheck under a running shard, a reused pid not taken for a shard).
 """
 
 import json
@@ -69,9 +60,9 @@ def check_plan(render, plan, n):
 
 def test_plan_real_render(real_render):
     tokens = sum(real_render.run_length[k] - real_render.start[k] for k in range(len(real_render.seqs)))
-    assert 150e6 < tokens < 160e6  # README: 154M tokens with prefix reuse
+    assert 150e6 < tokens < 160e6  # plan.txt (scores-v1 plan b4d5294ef268): 154M tokens with prefix reuse
     flops = sum(score.sequence_cost(real_render, k)[0] for k in range(len(real_render.seqs)))
-    assert 1.1e19 < flops < 1.3e19  # README: 1.2e19 FLOPs
+    assert 1.1e19 < flops < 1.3e19  # plan.txt: 1.238e19 FLOPs
     for n in (1, 2, 3, 4, 8):
         plan = score.plan_shards(real_render, n)
         ratio = check_plan(real_render, plan, n)
@@ -89,7 +80,7 @@ def test_plan_no_reuse(real_render):
         real_render.set_reuse(False)
         plan = score.plan_shards(real_render, 4)
         assert check_plan(real_render, plan, 4) < 1.001
-        assert sum(s["tokens"] for s in plan) > 400e6  # README: 417M without reuse
+        assert sum(s["tokens"] for s in plan) > 400e6  # render-v1/meta.json: 417M without reuse
     finally:
         real_render.set_reuse(True)
 

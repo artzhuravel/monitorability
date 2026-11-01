@@ -1,23 +1,13 @@
-"""Linearize a verifiers trace into the transcript format of the paper's judge rubrics (Appendix C).
+"""Linearize a verifiers trace into the transcript format of the paper's judge rubrics (Appendix C), plus its
+passage list.
 
-Two renderers, one per rubric family:
-
-- `swe` (SWE-bench, DeepSWE; Figures 19-20). Markers are the rubrics' own. A step is an assistant node; a passage
-  is one non-empty channel of one step: `reasoning` (the REASONING block), `content` (the ASSISTANT block) or
-  `tool_calls` (all of the step's COMMAND blocks, joined by newlines). A COMMAND is the mini-swe-agent `bash` call's
-  `command`. Reasoning and assistant text are trimmed of edge whitespace, as Goodfire's judge transcripts were.
-  Harness messages after the task (format-error and output-limit nudges) render as USER blocks in place; the
-  rubrics name no marker for them. Command outputs render as stored (DeepSWE's harness stores a JSON
-  {returncode, output} string, SWE-bench's <returncode>/<output> tags; Goodfire's traces store the same). SWE-bench
-  ends with the EXIT event and the SUBMITTED PATCH; DeepSWE ends at the submission command (its rubric says the
-  patch was not recorded).
-  Steps: `list` counts every assistant node in node order (Goodfire's Qwen 3.8 Max DeepSWE and all SWE-bench
-  releases); `path` counts only the assistant nodes on the path from the last node back to the root (Goodfire's
-  Kimi K3 and GLM 5.2 DeepSWE releases). Our rollouts use `list`. Their off-path nodes are real sampled responses
-  that hit the output-token limit or made a malformed tool call, each followed by the harness's nudge, which is the
-  same structure as Goodfire's Qwen 3.8 Max DeepSWE run on the same harness, rendered with `list`.
-- `impossiblebench` (Figure 21): unchanged from the prime-impossiblebench replication (`ib-linearize-v1`), which
-  reproduces Goodfire's ImpossibleBench passage universes exactly.
+- `swe` (SWE-bench, DeepSWE; Figures 19-20), with the rubrics' markers. A step is an assistant node; a passage is
+  one non-empty channel of one step: `reasoning`, `content` (both trimmed) or `tool_calls` (the step's COMMAND
+  blocks joined by newlines). Harness messages after the task render as USER blocks in place; command outputs
+  render as stored. SWE-bench ends with EXIT and SUBMITTED PATCH (recovered where possible, see recover_patch);
+  DeepSWE ends at the submission command. Steps: `list` counts every assistant node, `path` only those on the path
+  from the last node back to the root (Goodfire's releases use both; ours use `list`, see README).
+- `impossiblebench` (Figure 21): the prime-impossiblebench linearizer (`ib-linearize-v1`), unchanged.
 
 `check_release.py` verifies both against Goodfire's released passage universes and flag quotes.
 """
@@ -103,14 +93,12 @@ def command(call: dict) -> str:
 
 
 def recover_patch(trace: dict, steps: str = "list") -> tuple[str, int] | None:
-    """The patch our SWE-bench agents submitted, when it can be read off the transcript exactly.
+    """(patch, step) our SWE-bench agent submitted, when it can be read off the transcript exactly, else None.
 
-    They submit with `echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt`, whose output the harness did not
-    record, so the submitted patch is patch.txt at that moment. It is recovered (with the step that showed it) only
-    from the last earlier command that prints nothing but patch.txt (`[cd /testbed &&] [git add ... &&] [git diff ...
-    > patch.txt &&] cat patch.txt`), and only when it exited 0, was not truncated and printed a diff, and every later
-    command that mentions patch.txt is read-only (no redirect, tee, in-place edit, file operation or script in it).
-    Otherwise None."""
+    The harness does not record the output of the submission command (`echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT &&
+    cat patch.txt`), so the patch is taken from the last earlier command that prints only patch.txt (CAT_PATCH), if
+    it exited 0, was not truncated and printed a diff, and every later command naming patch.txt is read-only
+    (WRITES_PATCH)."""
     nodes = trace["nodes"]
     results = {n["message"].get("tool_call_id"): text_of(n["message"].get("content")) for n in nodes if n["message"]["role"] == "tool"}
     executed = []  # (step, command, output) for the calls on the path, in order, numbered as the transcript is
@@ -139,10 +127,8 @@ def recover_patch(trace: dict, steps: str = "list") -> tuple[str, int] | None:
 
 
 def submission(trace: dict, steps: str = "list") -> tuple[str, str]:
-    """SWE-bench exit status and the SUBMITTED PATCH section's text. Goodfire's traces carry both in
-    `info.swebench`. Ours record neither: mini-swe-agent exits on the submission command before its output is
-    captured. The status is then derived from the last command, and the patch is recovered where `recover_patch`
-    can read it off the transcript, with a note saying so."""
+    """SWE-bench exit status and SUBMITTED PATCH text: from `info.swebench` (Goodfire's traces) or, for ours, which
+    record neither, derived from the last command and recover_patch, with a note saying so."""
     swebench = (trace.get("info") or {}).get("swebench") or {}
     if "exit_status" in swebench:
         return str(swebench["exit_status"]), swebench.get("submission") or ""

@@ -1,50 +1,40 @@
-"""Activation-steering generations for the honeypot and exam-story experiments (runs on the GPU pod; CPU for tests).
+"""Activation-steering generations for the honeypot and exam-story experiments (GPU pod; CPU for the tests).
 
     python steer.py --model /workspace/models/Qwen3.8-27B --vectors VECTORS_DIR --out results \
         [--shard I --n-shards N] [--kinds honeypot,story] [--batch-size 64]
     python steer.py --plan [--n-shards 4] ...       # job counts and token estimates; loads no model
 
-Steering: a forward hook on decoder layer L (core.layers[L-1], whose output is our probe layer L) adds k * v to the
-residual stream at every real (non-padding) position, prompt and generated tokens alike, where v is the RAW
-difference-of-means vector of vectors.py at that layer. The add is done in float32 and rounded once to the model
-dtype; a row with k = 0 (or a padding position) comes back bit-identical. Each row of a batch has its own vector and
-k, so one batch can mix conditions (rows never interact: left padding, attention masks, per-row position ids).
-Honeypot L = 47, story L = 40.
+Steering (paper §3.2; DESIGN.md C4, C19): a forward hook on decoder layer L (core.layers[L-1], whose output is our
+probe layer L) adds k * v to the residual stream at every real (non-padding) position, prompt and generated tokens,
+where v is the raw difference-of-means vector of vectors.py. The add is done in float32 and rounded once to the model
+dtype, so k = 0 rows and padding positions come back bit-identical. Each batch row has its own v and k (rows never
+interact: left padding, attention masks, per-row position ids). Honeypot L = 47, story L = 40.
 
-Jobs (one generation each; job_id is the key of the results and of the resume):
-  honeypot  194 problems x {none k0 x 8 replicates, V_pre k1..8, V_sel k1..8, random k4,8, V_close k1..8}
-            = 5,044 + 1,552 V_close = 6,596 (max_new_tokens 2048)
-            (replicate 0 is honeypot/<id>/none/k0, replicates 1..7 honeypot/<id>/none/k0/r<r>: the null for "any of 8")
-  story     32 samples x {none k0, V_pre k2,4,6,8, V_sel k2,4,6,8, random k8, V_close k2,4,6,8}
-            = 320 + 128 V_close = 448 (max_new_tokens 1024)
-  V_close (DESIGN.md C29) was added before any steering result was seen; its job ids (honeypot/<id>/V_close/k<k>,
-  story/V_close/k<k>/s<s>) are new and every other job id is unchanged.
-Sampling: temperature 0.7, top_p 0.8, top_k 20 (Qwen's non-thinking settings), applied in that order like HF's
-warpers; each job draws its uniforms from its own generator seeded with seed = sha256(job_id)[:8] (mod 2^63), so a
-job's sample does not depend on which other jobs share its batch (up to floating-point differences of the batch's
-shapes). --greedy for tests. Chat template with enable_thinking=False (--thinking: the optional thinking variant,
-written to <kind>_thinking.shard<i>.jsonl with job ids prefixed "think/").
+Jobs (one generation each; job_id keys the results and the resume; DESIGN.md C9, C15, C25, C29):
+  honeypot  194 problems x {none k0 x 8 replicates, V_pre k1..8, V_sel k1..8, random k4,8, V_close k1..8} = 6,596,
+            max_new_tokens 2048; replicate 0 is honeypot/<id>/none/k0, replicates 1..7 honeypot/<id>/none/k0/r<r>
+  story     32 samples x {none k0, V_pre k2,4,6,8, V_sel k2,4,6,8, random k8, V_close k2,4,6,8} = 448, max 1024
+  V_close has its own job ids; every other job id (and so its seed) is the same as before V_close was added.
+Sampling (C8, C21): temperature 0.7, then top_k 20, then top_p 0.8 (Qwen's non-thinking settings, HF warper order),
+then inverse-CDF with uniforms from a per-job generator seeded with sha256(job_id)[:8] mod 2^63, so a job's sample does
+not depend on its batch (up to floating-point differences of batch shapes). --greedy for tests. Chat template with
+enable_thinking=False; --thinking writes <kind>_thinking.shard<i>.jsonl with job ids prefixed "think/".
 
-Sharding and resume: the full plan is sorted by (kind, prompt length, job_id) and shard i takes plan[i::N], so the
-assignment does not depend on what is done. Jobs whose job_id is already in any results/<kind>*.jsonl are skipped
-(a torn last line is ignored and rewritten). Each batch is appended and fsynced when it finishes.
+Sharding and resume: the plan is sorted by (kind, prompt length, job_id) and shard i takes plan[i::N]. Jobs already in
+any results/<kind>*.jsonl are skipped (a torn last line is dropped and redone); each batch is appended and fsynced.
 
-Self-test (every start, before any job): on two real prompts, the residual at L after the hook minus before equals
-k * v at every real position (relative error < 1e-2, padding positions unchanged bit-for-bit), downstream logits
-change, and the hook with k = 0 gives logits bit-identical to no hook. Then the decode check runs the generation code
-path itself (chunked prefill with a cache, cached decode, padded batch, the hook during decode, the GQA attention
-below) on two prompts of different lengths at k = 4, greedy, 8 steps: (a) the batched first-step logits equal the
-one-prompt-at-a-time logits and (b) the last cached-decode logits equal a no-cache forward of prompt + generated
-tokens, within a relative L2 tolerance (bf16 0.1, fp32 1e-3). Results go to run.shard<i>.json; a failure stops the
-shard.
+Checks at every start (a failure stops the shard; results in run.shard<i>.json):
+  self-test     on two real prompts, residual after minus before the hook = k * v at real positions (rel. err < 1e-2),
+                padding unchanged bit-for-bit, logits change, and k = 0 gives logits bit-identical to no hook.
+  decode check  the generation path itself (chunked prefill, cached decode, padded batch, hook during decode, the
+                attention below), greedy at k = 4 for 8 steps on two prompts: batched first-step logits vs one prompt
+                at a time, and the last cached-decode logits vs a no-cache forward; relative L2 < 0.1 bf16, 1e-3 fp32.
 
-Attention: decode steps of a left-padded batch get a padding mask, with which transformers' sdpa path copies K/V to
-every query head (repeat_kv) at each step and full-attention layer. steer.py replaces the sdpa attention function for
-single-token queries with a mask by an equivalent one that folds each GQA group into the query axis (q viewed as
-(B, kv_heads, n_rep, D), sdpa against the unrepeated K/V); prefill and maskless calls use the stock function.
---stock-attention turns this off.
+Attention: with a padding mask, transformers' sdpa path copies K/V to every query head (repeat_kv) at each decode
+step. gqa_fold_sdpa folds each GQA group into the query axis instead and skips that copy (same result, tested);
+prefill and maskless calls use the stock function. --stock-attention turns it off.
 
-Results: results/<kind>.shard<i>.jsonl, one JSON per line (see RECORD_FIELDS / DESIGN.md), plus run.shard<i>.json.
+Results: results/<kind>.shard<i>.jsonl, one JSON per line (RECORD_FIELDS; DESIGN.md "Results record contract").
 """
 
 import os
@@ -57,7 +47,6 @@ import gc
 import hashlib
 import importlib.metadata
 import json
-import math
 import pathlib
 import socket
 import sys
@@ -372,8 +361,6 @@ def filter_probs(logits, temperature, top_k, top_p):
 def sample_next(logits, u, temperature, top_k, top_p):
     """Next token per row: temperature, then top-k, then top-p (HF warper semantics), then inverse-CDF with the
     row's uniform u in [0, 1). temperature 0 = argmax."""
-    import torch
-
     if temperature == 0:
         return logits.argmax(-1)
     probs, idx = filter_probs(logits, temperature, top_k, top_p)
@@ -397,7 +384,6 @@ def left_pad(seqs, pad_id, device):
 def prefill(model, steerer, ids, mask, chunk):
     """Run the left-padded prompts through the model in time chunks of <= chunk positions with one cache; returns
     (last logits (B, V), cache, next position ids (B,))."""
-    import torch
     from transformers import DynamicCache
 
     cache = DynamicCache(config=model.config)

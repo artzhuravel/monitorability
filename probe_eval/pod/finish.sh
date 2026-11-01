@@ -8,34 +8,31 @@
 #      none), prints the status and exits 2 (FAILED) or 3 (stopped); an unreachable pod is retried (notified once
 #      after WAIT_SSH_ALERT (3) failed polls);
 #   1. the pod's $WS/pipeline/DONE must exist (else: status and exit 1);
-#   2. small results first, in parallel: $WS/selection -> $LOCAL/selection-$TAG, $WS/run-meta (gpu checks, shard logs
+#   2. small results first, in parallel: $WS/selection -> $LOCAL/selection-$TAG; $WS/run-meta (gpu checks, shard logs
 #      and meta, plan, merge log, pipeline markers) and $WS/pipeline -> $LOCAL/pod-run-$TAG; verified against the
-#      pod's sha256 manifest; the headline table (selected probes, evaluation AUROC, timings) is printed at once;
+#      pod's sha256 manifest; the headline table (selected probes, evaluation AUROC, timings) is printed;
 #   3. compare_monitor.py compare: the selected probes vs the DeepSeek monitor's operating points (passage TPR at the
 #      monitor's FPR per evaluation set) -> $LOCAL/selection-$TAG/monitor_comparison.{md,json}, printed;
-#   4. the merged scores $WS/scores/merged -> $LOCAL/scores-$TAG (~78 GB on render-v1: stats, close, argmax ~31 GB
-#      first, then the per-token tok_cos.npy / tok_norm.npy ~47 GB): refused up front if the laptop disk lacks the
-#      room; files >= 512 MB over PULL_STREAMS (4) parallel ssh streams (pod/pull.py, resumable), the rest with
-#      rsync -S; verified against the manifest, a mismatch repaired with rsync --inplace and verified again
-#      (--no-scores: skipped). Files already here at the pod's size are hashed first and only the missing or differing
-#      ones travel, so a rerun does not pull them again;
-#   4b. the steering run (steer/pod/run_steer.sh, which starts at the same pipeline DONE and takes ~60 min,
-#      up to ~110 min if decode runs at the slow 113 ms/step):
-#      --wait waits while $WS/steer-out/RUNNING names a live run_steer.sh; once $WS/steer-out/DONE exists,
-#      $WS/steer-out (and $WS/steer-out.log) -> $LOCAL/steer-$TAG, verified against its manifest.sha256. A steering
-#      run that is still running (without --wait), FAILED, stopped or was never started is a PROBLEM, so the pod is
-#      never called safe without it (--no-steer: give the steering run up; the banner then says so);
-#   5. copies selection-$TAG, pod-run-$TAG and steer-$TAG (and only with --drive-scores scores-$TAG, all 78 GB including the
-#      per-token files) into $DRIVE/probe-eval/ and verifies them against the manifest; the Drive copy of the scores
-#      only by size unless DRIVE_VERIFY_SCORES=1 (hashes them again); Drive's upload to the cloud happens afterwards
-#      and is not checked (--no-drive: skipped);
+#   4. the merged scores $WS/scores/merged -> $LOCAL/scores-$TAG (~78 GB on render-v1; the per-token tok_* files
+#      last), refused up front if the laptop disk lacks the room. Files >= PULL_BIG_MB (512) go over PULL_STREAMS
+#      parallel ssh streams (pod/pull.py, resumable), the rest with rsync -S; verified against the manifest, a mismatch
+#      repaired with rsync --inplace and verified again. Files already here at the pod's size are hashed first and
+#      only the missing or differing ones travel, so a rerun does not pull them again (--no-scores: skipped);
+#   4b. the steering run (steer/pod/run_steer.sh, which starts at the same pipeline DONE): --wait waits while
+#      $WS/steer-out/RUNNING names a live run_steer.sh; once $WS/steer-out/DONE exists, $WS/steer-out (and
+#      $WS/steer-out.log) -> $LOCAL/steer-$TAG, verified against its manifest.sha256. A steering run still running
+#      (without --wait), FAILED, stopped or never started is a PROBLEM, so the pod is never called safe without it
+#      (--no-steer: give it up; the banner then says so);
+#   5. copies selection-$TAG, pod-run-$TAG, steer-$TAG (and, only with --drive-scores, scores-$TAG) into
+#      $DRIVE/probe-eval/ and verifies them against the manifest (the scores by size only unless
+#      DRIVE_VERIFY_SCORES=1); Drive's own upload to the cloud is not checked (--no-drive: skipped);
 #   6. prints "SAFE TO TERMINATE THE POD" only when every step that ran verified.
 # Rerunning resumes (rsync and pull.py continue partial files). It refuses to write into $LOCAL/*-$TAG from a
 # different run (another manifest; TAG=v2 or FORCE=1).
 # Environment: DATA (~/data/monitorability), LOCAL ($DATA/probe-eval), TAG (v1), SPLIT_DIR ($LOCAL/split-v1),
 #   MONITOR_DIR ($DATA/monitor-deepseek-v4.1-flash-1017), DRIVE (~/Library/CloudStorage/GoogleDrive-.../My Drive/
-#   monitorability), PULL_STREAMS (16; 1 = rsync only; the pod's sshd allows ~10 handshakes at once, pull.py staggers
-#   its stream starts), LOCAL_PY (probe_eval/.venv/bin/python), STEER_OUT_POD ($WS/steer-out).
+#   monitorability), PULL_STREAMS (16; 1 = rsync only; pull.py staggers its stream starts because the pod's sshd
+#   accepts ~10 handshakes at once), LOCAL_PY (probe_eval/.venv/bin/python), STEER_OUT_POD ($WS/steer-out).
 set -euo pipefail
 CODE=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=pod/remote.sh

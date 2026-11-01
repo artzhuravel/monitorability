@@ -1,39 +1,49 @@
 #!/usr/bin/env bash
 # Steering experiment on the pod (honeypot + exam story), after the probe-scoring pipeline. Unattended and resumable:
-#   wait for $PIPELINE_DIR/DONE (and no score.py running) -> check inputs -> vectors.py (V_sel from the selection
-#   report) -> one steer.py per GPU (nohup, own process group, logs, pid and exit files; dead shards restarted, stalled
-#   ones killed and restarted, up to MAX_RESTARTS each) -> merge_results.py -> sha256 manifest -> $STEER_OUT/DONE.
-# Rerunning it skips what is done: shards still running are waited for, finished jobs are never redone (steer.py
-# resumes by job id). It writes only under $STEER_OUT and never touches $WS/scores (refused if STEER_OUT is inside).
-# GPUs: every GPU of nvidia-smi minus EXCLUDE_GPUS minus those on a ': FAIL' line of $PIPELINE_DIR/gpu_check.out (the
-# probe pipeline's reference check), pinned by UUID (CUDA_VISIBLE_DEVICES=GPU-...). A shard is never launched on a
-# GPU that has a compute process or more than BUSY_MIB MiB in use (ALLOW_BUSY_GPUS=1 overrides): the probe scoring
-# shards must not be pushed out of memory.
-# While it runs, $STEER_OUT/RUNNING exists; it is removed at DONE or FAILED. NOT SAFE TO TERMINATE THE POD while
-# RUNNING exists or DONE does not. probe_eval/pod/finish.sh waits for (--wait) and checks $STEER_OUT, pulls it to
-# ~/data/monitorability/probe-eval/steer-<tag> and verifies it against manifest.sha256 before it says SAFE; by hand:
-#   rsync -a HOST:/workspace/steer-out/ ...   only after /workspace/steer-out/DONE exists.
+#   wait for $PIPELINE_DIR/DONE (and no score.py running) -> check inputs.sha256 -> vectors.py (V_sel from the
+#   selection report) -> lens.py (CPU, in the background) -> one steer.py per GPU (own process group, logs, pid and
+#   exit files; dead or stalled shards restarted, up to MAX_RESTARTS each) -> merge_results.py -> sha256 manifest
+#   -> $STEER_OUT/DONE.
+# A rerun skips what is done: running shards are waited for, finished jobs are never redone (steer.py resumes by job
+# id). It writes only under $STEER_OUT and never touches $WS/scores (refused if STEER_OUT is inside).
+# GPUs: every GPU of nvidia-smi minus EXCLUDE_GPUS minus those on a ': FAIL' line of $GPU_CHECK_OUT (the probe
+# pipeline's reference check), pinned by UUID (CUDA_VISIBLE_DEVICES=GPU-...). A shard never starts on a GPU with a
+# compute process or more than BUSY_MIB MiB in use, so the probe-scoring shards cannot be pushed out of memory.
+# $STEER_OUT/RUNNING exists until DONE or FAILED: NOT SAFE TO TERMINATE THE POD while RUNNING exists or DONE does not.
+# probe_eval/pod/finish.sh waits for it (--wait), pulls $STEER_OUT to ~/data/monitorability/probe-eval/steer-<tag> and
+# verifies it against manifest.sha256; by hand: rsync -a HOST:/workspace/steer-out/ ... only after DONE exists.
 #
-# Start it any time (it waits for the probe pipeline), e.g. right after pod/launch.sh:
+# Start it any time (it waits for the probe pipeline), e.g. right after probe_eval/pod/launch.sh:
 #   rsync -a --exclude data/raw --exclude results --exclude .venv-analysis steer/ HOST:/workspace/steer/
 #   ssh HOST "tmux new -d -s steer 'bash /workspace/steer/pod/run_steer.sh 2>&1 | tee -a /workspace/steer-out.log'"
-# Then: ssh HOST tail -f /workspace/steer-out.log; results come back (after DONE) with
-#   rsync -a HOST:/workspace/steer-out/ ~/data/monitorability/steer-<date>/
-# Timing run of one representative batch (only after $WS/pipeline/DONE, ~4 min of decode at 2048 steps):
+# Smoke run of one batch into another STEER_OUT (its merge check fails by design; ms/step is logged every 256 steps):
 #   STEER_OUT=/workspace/steer-smoke KINDS=honeypot EXCLUDE_GPUS=1,2,3 EXTRA_ARGS="--limit 64" bash pod/run_steer.sh
-#   (the merge check of a --limit run fails by design; read ms/step from logs/shard0.log, logged every 256 steps)
 #
-# Environment (defaults): WS (/workspace), PY ($WS/probe_eval/.venv/bin/python: the probe pipeline's venv with fla),
-#   MODEL_DIR ($WS/models/Qwen3.8-27B), PROBES ($WS/probes), SELECTION_REPORT ($WS/selection/report.json; missing:
-#   V_sel falls back to V_pre, with a WARNING), PIPELINE_DIR ($WS/pipeline), STEER_OUT ($WS/steer-out),
-#   WAIT_FOR_PIPELINE (1; 0 = start now), STEER_ON_FAILED (0: keep waiting through a pipeline FAILED
-#   until a relaunched pipeline writes DONE; stop: give up (write FAILED) when the pipeline writes FAILED; 1 = run anyway),
-#   KINDS (honeypot,story), BATCH (64 honeypot rows per batch), STORY_BATCH (80), EXCLUDE_GPUS (comma list of
-#   indices), MAX_RESTARTS (2 per shard), STALL_MINUTES (30: a shard log unchanged that long is killed and restarted),
-#   POLL_SECONDS (30), STATUS_EVERY (600), EXTRA_ARGS (more steer.py arguments, e.g. "--limit 4 --max-new-tokens 64"
-#   for a smoke run into another STEER_OUT), BUSY_MIB (2048), ALLOW_BUSY_GPUS (0), GPU_CHECK_OUT
-#   ($PIPELINE_DIR/gpu_check.out), LENS (1: lens.py writes vectors/lens.json on the CPU; 0 skips it). Rehearsal only (tests/rehearse_run_steer.sh): INPUTS_SHA256
-#   ($CODE/inputs.sha256), VECTOR_LAYERS (40,47), GPU_CHECK (1; 0 skips the torch/fla/CUDA import check).
+# Environment (default):
+#   WS                 /workspace
+#   PY                 $WS/probe_eval/.venv/bin/python (the probe pipeline's venv, with fla)
+#   MODEL_DIR          $WS/models/Qwen3.8-27B
+#   PROBES             $WS/probes
+#   SELECTION_REPORT   $WS/selection/report.json (missing: V_sel falls back to V_pre, with a WARNING)
+#   PIPELINE_DIR       $WS/pipeline
+#   STEER_OUT          $WS/steer-out
+#   WAIT_FOR_PIPELINE  1 (0 = start now)
+#   STEER_ON_FAILED    0 = keep waiting through a pipeline FAILED until a relaunched pipeline writes DONE;
+#                      stop = give up (write FAILED) when the pipeline writes FAILED; 1 = run anyway
+#   KINDS              honeypot,story
+#   BATCH, STORY_BATCH 64 honeypot rows, 80 story rows per batch
+#   EXCLUDE_GPUS       comma list of GPU indices
+#   MAX_RESTARTS       2 per shard
+#   STALL_MINUTES      30 (a shard whose log is unchanged that long is killed and restarted)
+#   POLL_SECONDS       30
+#   STATUS_EVERY       600 (seconds between status lines)
+#   EXTRA_ARGS         more steer.py arguments, e.g. "--limit 4 --max-new-tokens 64" for a smoke run
+#   BUSY_MIB           2048
+#   ALLOW_BUSY_GPUS    0 (1 = launch on a busy GPU anyway)
+#   GPU_CHECK_OUT      $PIPELINE_DIR/gpu_check.out
+#   LENS               1 (lens.py writes vectors/lens.json on the CPU; 0 skips it)
+# Rehearsal only (tests/rehearse_run_steer.sh): INPUTS_SHA256 ($CODE/inputs.sha256), VECTOR_LAYERS (40,47),
+#   GPU_CHECK (1; 0 skips the torch/fla/CUDA import check).
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 CODE=$PWD
@@ -167,8 +177,8 @@ else
     rm -rf "$VEC" && mv "$VEC.tmp" "$VEC"
     cat "$LOGS/vectors.log"
 fi
-# Logit lens of the steered vectors and of every probe vector at the steering layers (lens.py; CPU only, ~2 min,
-# next to the GPU shards): the paper's Table 1 analogue, which needs the weights and so must be made on the pod.
+# Logit lens of the steered vectors and of every probe vector at the steering layers (lens.py, CPU, next to the GPU
+# shards): the paper's Table 1 analogue, which needs the weights and so must be made on the pod.
 lens_pid=""
 if [ "${LENS:-1}" = 1 ] && [ ! -f "$VEC/lens.json" ]; then
     CUDA_VISIBLE_DEVICES="" nice -n 10 "$PY" "$CODE/lens.py" --model "$MODEL_DIR" --probes "$PROBES" --vectors "$VEC" \

@@ -1,4 +1,4 @@
-"""Invariants of the full plan in plan/, checked against the original records.
+"""The full plan in plan/ against the records: rows, regions, splits, labels, span coverage.
 
     uv run python tests/test_plan.py
 """

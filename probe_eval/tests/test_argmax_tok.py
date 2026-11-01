@@ -1,13 +1,8 @@
-"""argmax.npy and the per-token outputs (tok_index / tok_layers / tok_cos / tok_norm) of score.py.
+"""score.py's argmax.npy and per-token outputs (tok_index / tok_layers / tok_cos / tok_norm).
 
-- against a brute-force reference (one plain HF forward per full sequence, no cache, no chunks, no prefix reuse;
-  argmax = first token of the max, cos / norm per token in float64) on the tiny random checkpoint at chunk 16 with
-  branched prefix trees: argmax equal (or a float32 near-tie), tok_cos / tok_norm within float16 rounding;
-- a 4-shard run merged (copy and in-place) is bitwise identical to the single-process run, file by file;
-- rows not scored are -1 in argmax; the tok files' layout follows the render;
-- kill -9 in the middle of a tree, then resume: every output file bitwise identical to an uninterrupted run.
-
-    .venv/bin/python -m pytest tests/test_argmax_tok.py -q
+Asserts: they match a brute-force reference (one plain forward per sequence, float64) on a tiny random checkpoint
+with branched prefix trees; a 4-shard run merged (copy and in-place) is bitwise the single-process run; unscored
+rows are -1; after kill -9 inside a tree and a resume, every output is bitwise that of an uninterrupted run.
 """
 
 import json

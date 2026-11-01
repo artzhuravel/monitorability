@@ -10,20 +10,19 @@
 # POD: root@1.2.3.4, root@1.2.3.4:22022, or the provider's whole "ssh -p 22022 root@1.2.3.4" command, quoted; see
 # pod/remote.sh for PORT, SSH_OPTS, SSH_MUX, SSH_BIN, WS.
 #
-# start: 1. local inputs exist and match pod/inputs.sha256 (render, probes, gpu-ref-v2, split; PINS=other file),
-#        2. ssh works; the pod has nvidia-smi with >= MIN_GPUS (1 here) GPUs, driver >= 580, >= MIN_DISK_GB (260) free in
-#           $WS (less what an existing model takes), >= MIN_RAM_GB (64) RAM, rsync and tmux (installed with apt-get
-#           if missing); refuses if the pipeline is already running there (tmux session "probe" or its lock), and if
-#           it is DONE (FORCE=1 to start anyway: it just says DONE),
-#        3. uploads in parallel: probe_eval code -> $WS/probe_eval, render -> $WS/render, probes -> $WS/probes,
-#           gpu-ref-v2 -> $WS/gpu-ref, split -> $WS/split (rsync, resumable, 3 attempts each; the data compressed,
-#           UPLOAD_COMPRESS=0 to not),
-#        4. on the pod: sha256sum -c of every input against the pins and of every code file against its local hash,
-#        5. starts pod/pipeline.sh in tmux session "probe" (nohup without tmux). A pod where an earlier run failed or
-#           was interrupted resumes from the failed stage (fix the cause first; uploads are quick no-ops).
-# Variables forwarded to the pipeline when set here: CHUNK CHECK_MODE CHECK_ARGS MIN_GPUS EXCLUDE_GPUS SMOKE_LIMIT
-# MAX_RESTARTS STALL_MINUTES POLL_SECONDS STATUS_EVERY COST_PER_HOUR SETUP_TIMEOUT_MIN SETUP_RETRY_SLEEP
-# CHECK_TIMEOUT_MIN REUSE_CHECK_K REUSE_CHECK_TIMEOUT_MIN TOK_LAYERS VERIFY_FACTOR.
+# start: 1. local inputs match pod/inputs.sha256 (render, probes, gpu-ref-v2, split; PINS=another pin file);
+#        2. pod preflight over ssh: >= MIN_GPUS GPUs (1 here), NVIDIA driver >= 580, >= MIN_DISK_GB (260) free in $WS
+#           (less an existing model), >= MIN_RAM_GB (64) RAM, rsync, tmux and curl (apt-get if missing); refuses if
+#           the pipeline is running there (tmux session "probe" or its lock) or DONE (FORCE=1: start anyway, it then
+#           just says DONE);
+#        3. parallel resumable upload (rsync, 3 attempts each, compressed unless UPLOAD_COMPRESS=0): code ->
+#           $WS/probe_eval, render -> $WS/render, probes -> $WS/probes, gpu-ref-v2 -> $WS/gpu-ref, split -> $WS/split;
+#        4. on the pod: sha256sum -c of every input against the pins and of every code file against its laptop hash;
+#        5. starts pod/pipeline.sh in tmux session "probe" (nohup without tmux). A pod whose earlier run failed or was
+#           interrupted resumes from that stage (fix the cause first; the uploads are then quick no-ops).
+# Forwarded to the pipeline when set here (pod/pipeline.sh documents them): CHUNK CHECK_MODE CHECK_ARGS MIN_GPUS
+# EXCLUDE_GPUS SMOKE_LIMIT MAX_RESTARTS STALL_MINUTES POLL_SECONDS STATUS_EVERY COST_PER_HOUR SETUP_TIMEOUT_MIN
+# SETUP_RETRY_SLEEP CHECK_TIMEOUT_MIN REUSE_CHECK_K REUSE_CHECK_TIMEOUT_MIN TOK_LAYERS VERIFY_FACTOR.
 # Local inputs: DATA (~/data/monitorability), RENDER_DIR, PROBES_DIR, GPUREF_DIR, SPLIT_DIR.
 set -euo pipefail
 CODE=$(cd "$(dirname "$0")/.." && pwd)
@@ -40,10 +39,8 @@ LOCAL_PY=${LOCAL_PY:-$CODE/.venv/bin/python}
 PRE_MIN_GPUS=1
 if [[ "${MIN_GPUS:-}" =~ ^[0-9]+$ ]]; then PRE_MIN_GPUS=$MIN_GPUS; fi
 # Peak disk on render-v1 with 4 sparse-file shards (README "Disk"): model 56-60 + venv/uv cache ~10 + inputs ~2 +
-# shards ~82 (stats 16.6 + close 6.0 + argmax 8.3 + tok_cos 46.5 + tok_norm 0.7 = 78 GB of full-size sparse files,
-# each shard writing its own quarter, plus block slack) + merged 78 (merge_shards.py writing the merged copy while the
-# shards are still there: the worst case) + reuse-check scratch and failed GPUs' activation dumps ~5 + ~10% slack.
-# A filesystem without sparse files needs ~470 GB (setup.sh measures it and refuses before the download).
+# shards ~82 (each writes its quarter of 78 GB of full-size sparse files) + the merged copy 78 (written while the shards
+# still exist) + scratch ~5, plus ~10% slack. Without sparse files ~470 GB (setup.sh measures it and refuses early).
 MIN_DISK_GB=${MIN_DISK_GB:-260}
 MIN_RAM_GB=${MIN_RAM_GB:-64}
 FORWARD="CHUNK CHECK_MODE CHECK_ARGS MIN_GPUS EXCLUDE_GPUS SMOKE_LIMIT MAX_RESTARTS STALL_MINUTES POLL_SECONDS STATUS_EVERY

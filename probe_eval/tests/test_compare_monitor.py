@@ -1,8 +1,5 @@
-"""Test compare_monitor.py: thresholds against brute force, and export + compare on the synthetic select_probe
-dataset (tests/test_select.make_dataset) with a synthetic monitor whose flags and metrics.json are known.
-
-    .venv/bin/python -m pytest tests/test_compare_monitor.py
-"""
+"""compare_monitor.py: thresholds against brute force; export + compare on test_select.make_dataset with a synthetic
+monitor whose flags and metrics.json are known."""
 
 import json
 import pathlib

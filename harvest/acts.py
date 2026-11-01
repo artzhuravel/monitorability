@@ -82,11 +82,10 @@ def check(a, n_pairs, layers):
         print("INCOMPLETE: unfinished traces or unwritten rows")
         return False
 
-    # The token before the split saw the same context in both traces, so its
-    # activations agree up to numerics: the two traces have different lengths, and
-    # bf16 kernels tiled for different lengths round differently. On Qwen3.8-27B
-    # (A100) the typical relative difference grows from ~0.02% at layer 1 to ~2%
-    # at layer 64 with rare outliers up to ~15%, while cosine stays >= 0.99.
+    # The token before the split saw the same context in both traces, so its activations
+    # agree up to bf16 numerics (kernels tile differently for different lengths). Measured
+    # on the A100 run: median rel. diff ~0.02% at layer 1 to ~2% at layer 64 (rare outliers
+    # up to ~15%), cosine >= 0.99.
     # Misaligned rows give differences of order 1 and low cosine at every layer.
     same = [p for p in a.pairs if p["prefix_identical"]]
     rng = np.random.default_rng(0)
