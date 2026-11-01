@@ -25,9 +25,11 @@ Verified, 309 ImpossibleBench (3 splits × 103), exactly Goodfire's counts.
 | `tests/test_prompts.py` | both harnesses send Goodfire's first messages for every task |
 | `tests/test_program.py` | both harness programs against a stub model server: tunnel drops are retried, SWE-bench commands run as Goodfire's did |
 
-ImpossibleBench uses `prime/impossible-livecodebench-goodfire` 0.1.4 from the separate
-`prime-impossiblebench` repo (`environments/impossible_livecodebench_goodfire`); it is not in
-this repo.
+ImpossibleBench uses `prime/impossible-livecodebench-goodfire` 0.1.4, copied to
+`envs/impossible_livecodebench_goodfire/`: the exact Hub package that ran (`prime env pull
+prime/impossible-livecodebench-goodfire -v 0.1.4`, hash 7a9455fd85ef), which bundles the base
+`impossible_livecodebench` package, plus `sandbox/Dockerfile` and `push_to_hub.py` from its source repo
+(github.com/artzhuravel/prime-impossiblebench, commit 3207963).
 
 `hosted.toml` and `hosted_topup.toml` are byte-identical to
 `rollouts-qwen3.8-27b/configs/`; their comments are left as they were when run.

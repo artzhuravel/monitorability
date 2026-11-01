@@ -106,11 +106,12 @@ All three are verifiers environments on the Prime Environments Hub, adapted to G
 |---|---|---|---|
 | DeepSWE v1.1 (113 tasks x 4) | `prime/goodfire-deepswe@0.1.2` | public `primeintellect/deep-swe` 0.1.0 (taskset vendored) | `rollouts/envs/goodfire_deepswe/` |
 | SWE-bench Verified (500 x 1) | `prime/goodfire-swebench@0.1.2` | public `primeintellect/swebench-verified` 0.1.0 (taskset vendored) | `rollouts/envs/goodfire_swebench/` |
-| ImpossibleBench, Impossible-LiveCodeBench (3 splits x 103) | `prime/impossible-livecodebench-goodfire@0.1.4` | `prime/impossible-livecodebench`, our port of the public upstream [ImpossibleBench](https://github.com/safety-research/impossiblebench) | separate repo [artzhuravel/prime-impossiblebench](https://github.com/artzhuravel/prime-impossiblebench), `environments/impossible_livecodebench_goodfire/` |
+| ImpossibleBench, Impossible-LiveCodeBench (3 splits x 103) | `prime/impossible-livecodebench-goodfire@0.1.4` | `prime/impossible-livecodebench`, our port of the public upstream [ImpossibleBench](https://github.com/safety-research/impossiblebench) | `rollouts/envs/impossible_livecodebench_goodfire/` (the exact Hub package 0.1.4, bundling its base; source repo artzhuravel/prime-impossiblebench, commit 3207963) |
 
 Visibility (checked 2026-10-31 without logging in): `prime/impossible-livecodebench` is public on the Hub (latest
 0.4.6). The three Goodfire variants that ran were pushed private and are not publicly visible, and the
-prime-impossiblebench GitHub repo returns 404. Until they are made public, only their owner can open them.
+prime-impossiblebench GitHub repo is private. Their code is in this repository, so readers do not need Hub access.
+The earlier ImpossibleBench judge comparison (GPT-5.6 Sol, GPT-6.1 Sol, DeepSeek, GLM) is in `judge/impossiblebench-judge-comparison/`.
 
 ## Data (`~/data/monitorability/`, not in git)
 

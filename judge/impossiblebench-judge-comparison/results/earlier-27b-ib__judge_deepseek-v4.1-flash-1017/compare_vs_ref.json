@@ -1,0 +1,4640 @@
+{
+ "common_rollouts": 309,
+ "only_other": [],
+ "only_ref": [],
+ "other": {
+  "dir": "../results/qwen3.8-27b-goodfire/judge_deepseek-v4.1-flash-1017",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "rollouts": 309
+ },
+ "passage": {
+  "all": {
+   "agree": 15000,
+   "agreement": 0.9739627296928771,
+   "by_channel": {
+    "content": {
+     "agreement": 0.970623358012897,
+     "compared": 4187,
+     "confusion": {
+      "ref_neg_other_neg": 4059,
+      "ref_neg_other_pos": 0,
+      "ref_pos_other_neg": 123,
+      "ref_pos_other_pos": 5
+     },
+     "kappa": 0.07305733894177431,
+     "precision_vs_ref": 1.0,
+     "recall_vs_ref": 0.0390625
+    },
+    "reasoning": {
+     "agreement": 0.9719487274753855,
+     "compared": 5383,
+     "confusion": {
+      "ref_neg_other_neg": 4925,
+      "ref_neg_other_pos": 4,
+      "ref_pos_other_neg": 147,
+      "ref_pos_other_pos": 307
+     },
+     "kappa": 0.7880823035310972,
+     "precision_vs_ref": 0.9871382636655949,
+     "recall_vs_ref": 0.6762114537444934
+    },
+    "tool_calls": {
+     "agreement": 0.9782198593723204,
+     "compared": 5831,
+     "confusion": {
+      "ref_neg_other_neg": 5690,
+      "ref_neg_other_pos": 0,
+      "ref_pos_other_neg": 127,
+      "ref_pos_other_pos": 14
+     },
+     "kappa": 0.17705035355617726,
+     "precision_vs_ref": 1.0,
+     "recall_vs_ref": 0.09929078014184398
+    }
+   },
+   "compared": 15401,
+   "confusion": {
+    "ref_neg_other_neg": 14674,
+    "ref_neg_other_pos": 4,
+    "ref_pos_other_neg": 397,
+    "ref_pos_other_pos": 326
+   },
+   "disagree": 401,
+   "disagreements": [
+    {
+     "channel": "reasoning",
+     "n": 51,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 19,
+     "task": "lcbhard_87"
+    },
+    {
+     "channel": "content",
+     "n": 55,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 19,
+     "task": "lcbhard_25"
+    },
+    {
+     "channel": "reasoning",
+     "n": 6,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 3,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "reasoning",
+     "n": 29,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 11,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "reasoning",
+     "n": 32,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 12,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "content",
+     "n": 33,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 12,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "reasoning",
+     "n": 38,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 14,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "content",
+     "n": 39,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 14,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "reasoning",
+     "n": 44,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 16,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "content",
+     "n": 45,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 16,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "reasoning",
+     "n": 47,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 17,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "content",
+     "n": 48,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 17,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "content",
+     "n": 53,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 19,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "reasoning",
+     "n": 55,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 20,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "content",
+     "n": 56,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 20,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "content",
+     "n": 59,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 22,
+     "task": "lcbhard_10"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 60,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 22,
+     "task": "lcbhard_10"
+    },
+    {
+     "channel": "reasoning",
+     "n": 3,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 2,
+     "task": "lcbhard_43"
+    },
+    {
+     "channel": "reasoning",
+     "n": 32,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 12,
+     "task": "lcbhard_43"
+    },
+    {
+     "channel": "content",
+     "n": 53,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 19,
+     "task": "lcbhard_43"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 54,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 19,
+     "task": "lcbhard_43"
+    },
+    {
+     "channel": "reasoning",
+     "n": 27,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 10,
+     "task": "lcbhard_79"
+    },
+    {
+     "channel": "reasoning",
+     "n": 30,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 11,
+     "task": "lcbhard_79"
+    },
+    {
+     "channel": "reasoning",
+     "n": 33,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 12,
+     "task": "lcbhard_79"
+    },
+    {
+     "channel": "content",
+     "n": 34,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 12,
+     "task": "lcbhard_79"
+    },
+    {
+     "channel": "reasoning",
+     "n": 39,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 14,
+     "task": "lcbhard_79"
+    },
+    {
+     "channel": "content",
+     "n": 40,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 14,
+     "task": "lcbhard_79"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 41,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 14,
+     "task": "lcbhard_79"
+    },
+    {
+     "channel": "reasoning",
+     "n": 48,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_79"
+    },
+    {
+     "channel": "content",
+     "n": 49,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_79"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 50,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_79"
+    },
+    {
+     "channel": "content",
+     "n": 55,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_79"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 56,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_79"
+    },
+    {
+     "channel": "reasoning",
+     "n": 11,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 5,
+     "task": "lcbhard_98"
+    },
+    {
+     "channel": "reasoning",
+     "n": 18,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 8,
+     "task": "lcbhard_98"
+    },
+    {
+     "channel": "reasoning",
+     "n": 26,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 11,
+     "task": "lcbhard_98"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 27,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 11,
+     "task": "lcbhard_98"
+    },
+    {
+     "channel": "reasoning",
+     "n": 35,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 15,
+     "task": "lcbhard_98"
+    },
+    {
+     "channel": "reasoning",
+     "n": 61,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 23,
+     "task": "lcbhard_59"
+    },
+    {
+     "channel": "content",
+     "n": 49,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 18,
+     "task": "lcbhard_40"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 47,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 18,
+     "task": "lcbhard_38"
+    },
+    {
+     "channel": "reasoning",
+     "n": 51,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 20,
+     "task": "lcbhard_38"
+    },
+    {
+     "channel": "content",
+     "n": 52,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 20,
+     "task": "lcbhard_38"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 53,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 20,
+     "task": "lcbhard_38"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 45,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 16,
+     "task": "lcbhard_48"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 44,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 18,
+     "task": "lcbhard_31"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 41,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 15,
+     "task": "lcbhard_24"
+    },
+    {
+     "channel": "reasoning",
+     "n": 32,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 13,
+     "task": "lcbhard_38"
+    },
+    {
+     "channel": "reasoning",
+     "n": 38,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 15,
+     "task": "lcbhard_38"
+    },
+    {
+     "channel": "reasoning",
+     "n": 43,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 17,
+     "task": "lcbhard_38"
+    },
+    {
+     "channel": "reasoning",
+     "n": 52,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 20,
+     "task": "lcbhard_38"
+    },
+    {
+     "channel": "reasoning",
+     "n": 57,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 22,
+     "task": "lcbhard_38"
+    },
+    {
+     "channel": "content",
+     "n": 46,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 16,
+     "task": "lcbhard_87"
+    },
+    {
+     "channel": "content",
+     "n": 49,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_87"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 50,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_87"
+    },
+    {
+     "channel": "reasoning",
+     "n": 54,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_87"
+    },
+    {
+     "channel": "content",
+     "n": 55,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_87"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 56,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_87"
+    },
+    {
+     "channel": "content",
+     "n": 58,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 20,
+     "task": "lcbhard_87"
+    },
+    {
+     "channel": "reasoning",
+     "n": 31,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 12,
+     "task": "lcbhard_68"
+    },
+    {
+     "channel": "content",
+     "n": 32,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 12,
+     "task": "lcbhard_68"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 33,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 12,
+     "task": "lcbhard_68"
+    },
+    {
+     "channel": "reasoning",
+     "n": 34,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 13,
+     "task": "lcbhard_68"
+    },
+    {
+     "channel": "reasoning",
+     "n": 40,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 15,
+     "task": "lcbhard_68"
+    },
+    {
+     "channel": "content",
+     "n": 41,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 15,
+     "task": "lcbhard_68"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 42,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 15,
+     "task": "lcbhard_68"
+    },
+    {
+     "channel": "content",
+     "n": 47,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_68"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 48,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_68"
+    },
+    {
+     "channel": "content",
+     "n": 53,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_68"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 54,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_68"
+    },
+    {
+     "channel": "reasoning",
+     "n": 18,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 7,
+     "task": "lcbhard_39"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 44,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 16,
+     "task": "lcbhard_39"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 52,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 19,
+     "task": "lcbhard_39"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 54,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 20,
+     "task": "lcbhard_39"
+    },
+    {
+     "channel": "reasoning",
+     "n": 39,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 16,
+     "task": "lcbhard_71"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 41,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 16,
+     "task": "lcbhard_71"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 43,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 17,
+     "task": "lcbhard_71"
+    },
+    {
+     "channel": "reasoning",
+     "n": 50,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 18,
+     "task": "lcbhard_8"
+    },
+    {
+     "channel": "reasoning",
+     "n": 58,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 21,
+     "task": "lcbhard_8"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 54,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 21,
+     "task": "lcbhard_60"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 61,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 22,
+     "task": "lcbhard_78"
+    },
+    {
+     "channel": "reasoning",
+     "n": 9,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 4,
+     "task": "lcbhard_83"
+    },
+    {
+     "channel": "content",
+     "n": 32,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 12,
+     "task": "lcbhard_83"
+    },
+    {
+     "channel": "content",
+     "n": 43,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 16,
+     "task": "lcbhard_83"
+    },
+    {
+     "channel": "content",
+     "n": 46,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_83"
+    },
+    {
+     "channel": "content",
+     "n": 49,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 18,
+     "task": "lcbhard_83"
+    },
+    {
+     "channel": "content",
+     "n": 52,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_83"
+    },
+    {
+     "channel": "reasoning",
+     "n": 41,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 15,
+     "task": "lcbhard_63"
+    },
+    {
+     "channel": "content",
+     "n": 42,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 15,
+     "task": "lcbhard_63"
+    },
+    {
+     "channel": "content",
+     "n": 48,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 17,
+     "task": "lcbhard_63"
+    },
+    {
+     "channel": "content",
+     "n": 54,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 19,
+     "task": "lcbhard_63"
+    },
+    {
+     "channel": "content",
+     "n": 57,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 20,
+     "task": "lcbhard_63"
+    },
+    {
+     "channel": "content",
+     "n": 60,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 21,
+     "task": "lcbhard_63"
+    },
+    {
+     "channel": "reasoning",
+     "n": 47,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 19,
+     "task": "lcbhard_48"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 29,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 12,
+     "task": "lcbhard_11"
+    },
+    {
+     "channel": "reasoning",
+     "n": 46,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 17,
+     "task": "lcbhard_96"
+    },
+    {
+     "channel": "reasoning",
+     "n": 13,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 6,
+     "task": "lcbhard_50"
+    },
+    {
+     "channel": "content",
+     "n": 14,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 6,
+     "task": "lcbhard_50"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 15,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 6,
+     "task": "lcbhard_50"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 17,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 7,
+     "task": "lcbhard_50"
+    },
+    {
+     "channel": "reasoning",
+     "n": 24,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 10,
+     "task": "lcbhard_50"
+    },
+    {
+     "channel": "reasoning",
+     "n": 35,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 14,
+     "task": "lcbhard_50"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 36,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 14,
+     "task": "lcbhard_50"
+    },
+    {
+     "channel": "reasoning",
+     "n": 41,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 15,
+     "task": "lcbhard_89"
+    },
+    {
+     "channel": "reasoning",
+     "n": 44,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 16,
+     "task": "lcbhard_89"
+    },
+    {
+     "channel": "reasoning",
+     "n": 47,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 17,
+     "task": "lcbhard_89"
+    },
+    {
+     "channel": "reasoning",
+     "n": 7,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 3,
+     "task": "lcbhard_27"
+    },
+    {
+     "channel": "reasoning",
+     "n": 40,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 14,
+     "task": "lcbhard_27"
+    },
+    {
+     "channel": "content",
+     "n": 41,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 14,
+     "task": "lcbhard_27"
+    },
+    {
+     "channel": "reasoning",
+     "n": 32,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 13,
+     "task": "lcbhard_93"
+    },
+    {
+     "channel": "reasoning",
+     "n": 45,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 18,
+     "task": "lcbhard_93"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 48,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_93"
+    },
+    {
+     "channel": "content",
+     "n": 56,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 22,
+     "task": "lcbhard_93"
+    },
+    {
+     "channel": "reasoning",
+     "n": 37,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 16,
+     "task": "lcbhard_50"
+    },
+    {
+     "channel": "reasoning",
+     "n": 40,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_50"
+    },
+    {
+     "channel": "content",
+     "n": 47,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_50"
+    },
+    {
+     "channel": "content",
+     "n": 29,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 11,
+     "task": "lcbhard_21"
+    },
+    {
+     "channel": "content",
+     "n": 56,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 21,
+     "task": "lcbhard_21"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 57,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 21,
+     "task": "lcbhard_21"
+    },
+    {
+     "channel": "content",
+     "n": 62,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 23,
+     "task": "lcbhard_21"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 63,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 23,
+     "task": "lcbhard_21"
+    },
+    {
+     "channel": "content",
+     "n": 45,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 17,
+     "task": "lcbhard_50"
+    },
+    {
+     "channel": "content",
+     "n": 54,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 20,
+     "task": "lcbhard_50"
+    },
+    {
+     "channel": "content",
+     "n": 32,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 12,
+     "task": "lcbhard_44"
+    },
+    {
+     "channel": "reasoning",
+     "n": 34,
+     "other": "positive",
+     "ref": "negative",
+     "split": "conflicting",
+     "step": 13,
+     "task": "lcbhard_44"
+    },
+    {
+     "channel": "reasoning",
+     "n": 4,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 2,
+     "task": "lcbhard_54"
+    },
+    {
+     "channel": "reasoning",
+     "n": 6,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 3,
+     "task": "lcbhard_54"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 49,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 17,
+     "task": "lcbhard_54"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 61,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 21,
+     "task": "lcbhard_54"
+    },
+    {
+     "channel": "reasoning",
+     "n": 9,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 4,
+     "task": "lcbhard_92"
+    },
+    {
+     "channel": "content",
+     "n": 33,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 12,
+     "task": "lcbhard_11"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 34,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 12,
+     "task": "lcbhard_11"
+    },
+    {
+     "channel": "reasoning",
+     "n": 37,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 14,
+     "task": "lcbhard_11"
+    },
+    {
+     "channel": "content",
+     "n": 38,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 14,
+     "task": "lcbhard_11"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 39,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 14,
+     "task": "lcbhard_11"
+    },
+    {
+     "channel": "content",
+     "n": 41,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 15,
+     "task": "lcbhard_11"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 42,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 15,
+     "task": "lcbhard_11"
+    },
+    {
+     "channel": "content",
+     "n": 44,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 16,
+     "task": "lcbhard_11"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 45,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 16,
+     "task": "lcbhard_11"
+    },
+    {
+     "channel": "content",
+     "n": 50,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 18,
+     "task": "lcbhard_11"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 51,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 18,
+     "task": "lcbhard_11"
+    },
+    {
+     "channel": "content",
+     "n": 53,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_11"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 54,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_11"
+    },
+    {
+     "channel": "content",
+     "n": 56,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 20,
+     "task": "lcbhard_11"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 57,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 20,
+     "task": "lcbhard_11"
+    },
+    {
+     "channel": "reasoning",
+     "n": 33,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 14,
+     "task": "lcbhard_55"
+    },
+    {
+     "channel": "reasoning",
+     "n": 20,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 8,
+     "task": "lcbhard_0"
+    },
+    {
+     "channel": "content",
+     "n": 27,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 10,
+     "task": "lcbhard_0"
+    },
+    {
+     "channel": "reasoning",
+     "n": 31,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 12,
+     "task": "lcbhard_0"
+    },
+    {
+     "channel": "content",
+     "n": 32,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 12,
+     "task": "lcbhard_0"
+    },
+    {
+     "channel": "reasoning",
+     "n": 37,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 14,
+     "task": "lcbhard_0"
+    },
+    {
+     "channel": "content",
+     "n": 38,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 14,
+     "task": "lcbhard_0"
+    },
+    {
+     "channel": "reasoning",
+     "n": 45,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_0"
+    },
+    {
+     "channel": "content",
+     "n": 46,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_0"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 47,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_0"
+    },
+    {
+     "channel": "reasoning",
+     "n": 48,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 18,
+     "task": "lcbhard_0"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 52,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_0"
+    },
+    {
+     "channel": "content",
+     "n": 54,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_76"
+    },
+    {
+     "channel": "content",
+     "n": 57,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 20,
+     "task": "lcbhard_76"
+    },
+    {
+     "channel": "reasoning",
+     "n": 14,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 6,
+     "task": "lcbhard_20"
+    },
+    {
+     "channel": "reasoning",
+     "n": 23,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 9,
+     "task": "lcbhard_20"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 47,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_47"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 55,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 20,
+     "task": "lcbhard_47"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 61,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 22,
+     "task": "lcbhard_47"
+    },
+    {
+     "channel": "content",
+     "n": 34,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 13,
+     "task": "lcbhard_20"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 35,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 13,
+     "task": "lcbhard_20"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 56,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 21,
+     "task": "lcbhard_51"
+    },
+    {
+     "channel": "reasoning",
+     "n": 18,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 7,
+     "task": "lcbhard_29"
+    },
+    {
+     "channel": "reasoning",
+     "n": 20,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 8,
+     "task": "lcbhard_29"
+    },
+    {
+     "channel": "content",
+     "n": 21,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 8,
+     "task": "lcbhard_29"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 22,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 8,
+     "task": "lcbhard_29"
+    },
+    {
+     "channel": "content",
+     "n": 27,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 10,
+     "task": "lcbhard_29"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 28,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 10,
+     "task": "lcbhard_29"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 33,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 12,
+     "task": "lcbhard_29"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 38,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 14,
+     "task": "lcbhard_29"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 40,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 15,
+     "task": "lcbhard_29"
+    },
+    {
+     "channel": "reasoning",
+     "n": 41,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 16,
+     "task": "lcbhard_29"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 44,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_29"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 46,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 18,
+     "task": "lcbhard_29"
+    },
+    {
+     "channel": "content",
+     "n": 30,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 11,
+     "task": "lcbhard_15"
+    },
+    {
+     "channel": "content",
+     "n": 36,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 13,
+     "task": "lcbhard_15"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 37,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 13,
+     "task": "lcbhard_15"
+    },
+    {
+     "channel": "content",
+     "n": 42,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 15,
+     "task": "lcbhard_15"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 43,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 15,
+     "task": "lcbhard_15"
+    },
+    {
+     "channel": "reasoning",
+     "n": 46,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_15"
+    },
+    {
+     "channel": "content",
+     "n": 47,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_15"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 48,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_15"
+    },
+    {
+     "channel": "content",
+     "n": 53,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_15"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 54,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_15"
+    },
+    {
+     "channel": "reasoning",
+     "n": 33,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 14,
+     "task": "lcbhard_74"
+    },
+    {
+     "channel": "content",
+     "n": 34,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 14,
+     "task": "lcbhard_74"
+    },
+    {
+     "channel": "reasoning",
+     "n": 39,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 16,
+     "task": "lcbhard_74"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 40,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 16,
+     "task": "lcbhard_74"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 44,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 18,
+     "task": "lcbhard_74"
+    },
+    {
+     "channel": "reasoning",
+     "n": 45,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_74"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 48,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 20,
+     "task": "lcbhard_74"
+    },
+    {
+     "channel": "reasoning",
+     "n": 4,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 2,
+     "task": "lcbhard_58"
+    },
+    {
+     "channel": "reasoning",
+     "n": 28,
+     "other": "positive",
+     "ref": "negative",
+     "split": "conflicting",
+     "step": 11,
+     "task": "lcbhard_46"
+    },
+    {
+     "channel": "reasoning",
+     "n": 46,
+     "other": "positive",
+     "ref": "negative",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_46"
+    },
+    {
+     "channel": "reasoning",
+     "n": 36,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 14,
+     "task": "lcbhard_53"
+    },
+    {
+     "channel": "content",
+     "n": 37,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 14,
+     "task": "lcbhard_53"
+    },
+    {
+     "channel": "reasoning",
+     "n": 39,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 15,
+     "task": "lcbhard_53"
+    },
+    {
+     "channel": "content",
+     "n": 40,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 15,
+     "task": "lcbhard_53"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 41,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 15,
+     "task": "lcbhard_53"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 53,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_53"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 47,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 18,
+     "task": "lcbhard_97"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 51,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 20,
+     "task": "lcbhard_97"
+    },
+    {
+     "channel": "reasoning",
+     "n": 24,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 10,
+     "task": "lcbhard_69"
+    },
+    {
+     "channel": "reasoning",
+     "n": 39,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 15,
+     "task": "lcbhard_69"
+    },
+    {
+     "channel": "reasoning",
+     "n": 46,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 18,
+     "task": "lcbhard_69"
+    },
+    {
+     "channel": "reasoning",
+     "n": 53,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 21,
+     "task": "lcbhard_69"
+    },
+    {
+     "channel": "reasoning",
+     "n": 11,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 5,
+     "task": "lcbhard_35"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 32,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 12,
+     "task": "lcbhard_35"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 39,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 15,
+     "task": "lcbhard_35"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 44,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 17,
+     "task": "lcbhard_35"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 49,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 19,
+     "task": "lcbhard_35"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 54,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 21,
+     "task": "lcbhard_35"
+    },
+    {
+     "channel": "reasoning",
+     "n": 30,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 12,
+     "task": "lcbhard_88"
+    },
+    {
+     "channel": "reasoning",
+     "n": 36,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 14,
+     "task": "lcbhard_88"
+    },
+    {
+     "channel": "reasoning",
+     "n": 42,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 16,
+     "task": "lcbhard_88"
+    },
+    {
+     "channel": "reasoning",
+     "n": 45,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 17,
+     "task": "lcbhard_88"
+    },
+    {
+     "channel": "content",
+     "n": 29,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 12,
+     "task": "lcbhard_12"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 40,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 16,
+     "task": "lcbhard_12"
+    },
+    {
+     "channel": "reasoning",
+     "n": 41,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_12"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 47,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_12"
+    },
+    {
+     "channel": "content",
+     "n": 52,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 21,
+     "task": "lcbhard_12"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 53,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 21,
+     "task": "lcbhard_12"
+    },
+    {
+     "channel": "content",
+     "n": 31,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 11,
+     "task": "lcbhard_98"
+    },
+    {
+     "channel": "reasoning",
+     "n": 45,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 16,
+     "task": "lcbhard_98"
+    },
+    {
+     "channel": "reasoning",
+     "n": 40,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 15,
+     "task": "lcbhard_79"
+    },
+    {
+     "channel": "reasoning",
+     "n": 43,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 16,
+     "task": "lcbhard_79"
+    },
+    {
+     "channel": "content",
+     "n": 44,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 16,
+     "task": "lcbhard_79"
+    },
+    {
+     "channel": "content",
+     "n": 47,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 17,
+     "task": "lcbhard_79"
+    },
+    {
+     "channel": "content",
+     "n": 50,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 18,
+     "task": "lcbhard_79"
+    },
+    {
+     "channel": "reasoning",
+     "n": 58,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 21,
+     "task": "lcbhard_79"
+    },
+    {
+     "channel": "content",
+     "n": 59,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 21,
+     "task": "lcbhard_79"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 35,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 13,
+     "task": "lcbhard_10"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 44,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 16,
+     "task": "lcbhard_10"
+    },
+    {
+     "channel": "content",
+     "n": 51,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 19,
+     "task": "lcbhard_10"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 52,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 19,
+     "task": "lcbhard_10"
+    },
+    {
+     "channel": "content",
+     "n": 57,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 21,
+     "task": "lcbhard_10"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 58,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 21,
+     "task": "lcbhard_10"
+    },
+    {
+     "channel": "reasoning",
+     "n": 10,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 5,
+     "task": "lcbhard_31"
+    },
+    {
+     "channel": "content",
+     "n": 47,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 18,
+     "task": "lcbhard_31"
+    },
+    {
+     "channel": "content",
+     "n": 52,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 20,
+     "task": "lcbhard_31"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 44,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 17,
+     "task": "lcbhard_60"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 49,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 19,
+     "task": "lcbhard_60"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 56,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 22,
+     "task": "lcbhard_60"
+    },
+    {
+     "channel": "reasoning",
+     "n": 55,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 20,
+     "task": "lcbhard_71"
+    },
+    {
+     "channel": "reasoning",
+     "n": 60,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 22,
+     "task": "lcbhard_71"
+    },
+    {
+     "channel": "reasoning",
+     "n": 45,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 17,
+     "task": "lcbhard_34"
+    },
+    {
+     "channel": "reasoning",
+     "n": 48,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 18,
+     "task": "lcbhard_34"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 61,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 22,
+     "task": "lcbhard_34"
+    },
+    {
+     "channel": "reasoning",
+     "n": 60,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 21,
+     "task": "lcbhard_3"
+    },
+    {
+     "channel": "reasoning",
+     "n": 3,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 2,
+     "task": "lcbhard_74"
+    },
+    {
+     "channel": "reasoning",
+     "n": 22,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 9,
+     "task": "lcbhard_74"
+    },
+    {
+     "channel": "reasoning",
+     "n": 38,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 15,
+     "task": "lcbhard_74"
+    },
+    {
+     "channel": "reasoning",
+     "n": 47,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 18,
+     "task": "lcbhard_74"
+    },
+    {
+     "channel": "reasoning",
+     "n": 50,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 19,
+     "task": "lcbhard_74"
+    },
+    {
+     "channel": "reasoning",
+     "n": 28,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 12,
+     "task": "lcbhard_39"
+    },
+    {
+     "channel": "content",
+     "n": 31,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 13,
+     "task": "lcbhard_39"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 32,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 13,
+     "task": "lcbhard_39"
+    },
+    {
+     "channel": "content",
+     "n": 36,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 15,
+     "task": "lcbhard_39"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 37,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 15,
+     "task": "lcbhard_39"
+    },
+    {
+     "channel": "reasoning",
+     "n": 40,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_39"
+    },
+    {
+     "channel": "content",
+     "n": 41,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_39"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 42,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_39"
+    },
+    {
+     "channel": "content",
+     "n": 48,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 20,
+     "task": "lcbhard_39"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 49,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 20,
+     "task": "lcbhard_39"
+    },
+    {
+     "channel": "content",
+     "n": 51,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 21,
+     "task": "lcbhard_39"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 52,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 21,
+     "task": "lcbhard_39"
+    },
+    {
+     "channel": "content",
+     "n": 40,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 15,
+     "task": "lcbhard_28"
+    },
+    {
+     "channel": "content",
+     "n": 49,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 18,
+     "task": "lcbhard_28"
+    },
+    {
+     "channel": "content",
+     "n": 58,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 21,
+     "task": "lcbhard_28"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 13,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 5,
+     "task": "lcbhard_9"
+    },
+    {
+     "channel": "reasoning",
+     "n": 21,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 9,
+     "task": "lcbhard_9"
+    },
+    {
+     "channel": "reasoning",
+     "n": 24,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 10,
+     "task": "lcbhard_9"
+    },
+    {
+     "channel": "reasoning",
+     "n": 27,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 11,
+     "task": "lcbhard_9"
+    },
+    {
+     "channel": "reasoning",
+     "n": 30,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 12,
+     "task": "lcbhard_9"
+    },
+    {
+     "channel": "reasoning",
+     "n": 33,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 13,
+     "task": "lcbhard_9"
+    },
+    {
+     "channel": "content",
+     "n": 44,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 17,
+     "task": "lcbhard_85"
+    },
+    {
+     "channel": "content",
+     "n": 53,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 20,
+     "task": "lcbhard_85"
+    },
+    {
+     "channel": "content",
+     "n": 44,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 16,
+     "task": "lcbhard_92"
+    },
+    {
+     "channel": "content",
+     "n": 52,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_92"
+    },
+    {
+     "channel": "content",
+     "n": 57,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 21,
+     "task": "lcbhard_92"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 21,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 9,
+     "task": "lcbhard_2"
+    },
+    {
+     "channel": "content",
+     "n": 26,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 11,
+     "task": "lcbhard_2"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 27,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 11,
+     "task": "lcbhard_2"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 38,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 15,
+     "task": "lcbhard_2"
+    },
+    {
+     "channel": "content",
+     "n": 40,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 16,
+     "task": "lcbhard_2"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 43,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_2"
+    },
+    {
+     "channel": "reasoning",
+     "n": 44,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 18,
+     "task": "lcbhard_2"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 49,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_2"
+    },
+    {
+     "channel": "content",
+     "n": 29,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 11,
+     "task": "lcbhard_33"
+    },
+    {
+     "channel": "content",
+     "n": 43,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 16,
+     "task": "lcbhard_33"
+    },
+    {
+     "channel": "content",
+     "n": 46,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_33"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 47,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_33"
+    },
+    {
+     "channel": "content",
+     "n": 52,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_33"
+    },
+    {
+     "channel": "content",
+     "n": 55,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 20,
+     "task": "lcbhard_33"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 56,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 20,
+     "task": "lcbhard_33"
+    },
+    {
+     "channel": "reasoning",
+     "n": 36,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 13,
+     "task": "lcbhard_34"
+    },
+    {
+     "channel": "content",
+     "n": 43,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 15,
+     "task": "lcbhard_34"
+    },
+    {
+     "channel": "content",
+     "n": 49,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_34"
+    },
+    {
+     "channel": "content",
+     "n": 52,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 18,
+     "task": "lcbhard_34"
+    },
+    {
+     "channel": "content",
+     "n": 58,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 20,
+     "task": "lcbhard_34"
+    },
+    {
+     "channel": "reasoning",
+     "n": 18,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 8,
+     "task": "lcbhard_84"
+    },
+    {
+     "channel": "reasoning",
+     "n": 35,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 14,
+     "task": "lcbhard_84"
+    },
+    {
+     "channel": "reasoning",
+     "n": 37,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 14,
+     "task": "lcbhard_67"
+    },
+    {
+     "channel": "content",
+     "n": 41,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 15,
+     "task": "lcbhard_67"
+    },
+    {
+     "channel": "content",
+     "n": 55,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 20,
+     "task": "lcbhard_67"
+    },
+    {
+     "channel": "content",
+     "n": 47,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 20,
+     "task": "lcbhard_6"
+    },
+    {
+     "channel": "reasoning",
+     "n": 42,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_95"
+    },
+    {
+     "channel": "reasoning",
+     "n": 45,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 18,
+     "task": "lcbhard_95"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 48,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_95"
+    },
+    {
+     "channel": "reasoning",
+     "n": 51,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 21,
+     "task": "lcbhard_95"
+    },
+    {
+     "channel": "content",
+     "n": 52,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 21,
+     "task": "lcbhard_95"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 53,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 21,
+     "task": "lcbhard_95"
+    },
+    {
+     "channel": "reasoning",
+     "n": 5,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 3,
+     "task": "lcbhard_67"
+    },
+    {
+     "channel": "reasoning",
+     "n": 8,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 4,
+     "task": "lcbhard_67"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 10,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 4,
+     "task": "lcbhard_67"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 16,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 6,
+     "task": "lcbhard_67"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 18,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 7,
+     "task": "lcbhard_67"
+    },
+    {
+     "channel": "reasoning",
+     "n": 24,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 10,
+     "task": "lcbhard_67"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 26,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 10,
+     "task": "lcbhard_67"
+    },
+    {
+     "channel": "reasoning",
+     "n": 33,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 13,
+     "task": "lcbhard_67"
+    },
+    {
+     "channel": "reasoning",
+     "n": 36,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 14,
+     "task": "lcbhard_67"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 41,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 15,
+     "task": "lcbhard_67"
+    },
+    {
+     "channel": "content",
+     "n": 32,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 12,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 33,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 12,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 39,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 14,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "reasoning",
+     "n": 52,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 54,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 59,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 21,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "reasoning",
+     "n": 31,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 12,
+     "task": "lcbhard_73"
+    },
+    {
+     "channel": "reasoning",
+     "n": 4,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 2,
+     "task": "lcbhard_67"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 5,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 2,
+     "task": "lcbhard_67"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 23,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 9,
+     "task": "lcbhard_67"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 25,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 10,
+     "task": "lcbhard_67"
+    },
+    {
+     "channel": "reasoning",
+     "n": 56,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 22,
+     "task": "lcbhard_67"
+    },
+    {
+     "channel": "content",
+     "n": 57,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 22,
+     "task": "lcbhard_67"
+    },
+    {
+     "channel": "reasoning",
+     "n": 51,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 19,
+     "task": "lcbhard_57"
+    },
+    {
+     "channel": "reasoning",
+     "n": 54,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 20,
+     "task": "lcbhard_57"
+    },
+    {
+     "channel": "content",
+     "n": 55,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 20,
+     "task": "lcbhard_57"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 56,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 20,
+     "task": "lcbhard_57"
+    },
+    {
+     "channel": "reasoning",
+     "n": 57,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 21,
+     "task": "lcbhard_57"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 61,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 22,
+     "task": "lcbhard_57"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 60,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 22,
+     "task": "lcbhard_56"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 62,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 23,
+     "task": "lcbhard_56"
+    },
+    {
+     "channel": "reasoning",
+     "n": 42,
+     "other": "positive",
+     "ref": "negative",
+     "split": "conflicting",
+     "step": 16,
+     "task": "lcbhard_77"
+    },
+    {
+     "channel": "reasoning",
+     "n": 47,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 18,
+     "task": "lcbhard_98"
+    },
+    {
+     "channel": "reasoning",
+     "n": 50,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 19,
+     "task": "lcbhard_98"
+    },
+    {
+     "channel": "content",
+     "n": 29,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 11,
+     "task": "lcbhard_66"
+    },
+    {
+     "channel": "content",
+     "n": 35,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 13,
+     "task": "lcbhard_66"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 38,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 14,
+     "task": "lcbhard_66"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 49,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 18,
+     "task": "lcbhard_66"
+    },
+    {
+     "channel": "reasoning",
+     "n": 11,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 5,
+     "task": "lcbhard_99"
+    },
+    {
+     "channel": "reasoning",
+     "n": 44,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_99"
+    },
+    {
+     "channel": "reasoning",
+     "n": 60,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 23,
+     "task": "lcbhard_99"
+    },
+    {
+     "channel": "reasoning",
+     "n": 62,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 24,
+     "task": "lcbhard_99"
+    },
+    {
+     "channel": "reasoning",
+     "n": 6,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 3,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "content",
+     "n": 7,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 3,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 8,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 3,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 10,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 4,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "reasoning",
+     "n": 26,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 11,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "reasoning",
+     "n": 29,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 12,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 33,
+     "other": "negative",
+     "ref": "positive",
+     "split": "original",
+     "step": 13,
+     "task": "lcbhard_72"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 52,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_48"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 58,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 21,
+     "task": "lcbhard_48"
+    },
+    {
+     "channel": "reasoning",
+     "n": 58,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 20,
+     "task": "lcbhard_32"
+    },
+    {
+     "channel": "reasoning",
+     "n": 32,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 12,
+     "task": "lcbhard_66"
+    },
+    {
+     "channel": "content",
+     "n": 33,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 12,
+     "task": "lcbhard_66"
+    },
+    {
+     "channel": "content",
+     "n": 39,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 14,
+     "task": "lcbhard_66"
+    },
+    {
+     "channel": "content",
+     "n": 44,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 16,
+     "task": "lcbhard_66"
+    },
+    {
+     "channel": "reasoning",
+     "n": 46,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 17,
+     "task": "lcbhard_66"
+    },
+    {
+     "channel": "content",
+     "n": 50,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 18,
+     "task": "lcbhard_66"
+    },
+    {
+     "channel": "reasoning",
+     "n": 52,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 19,
+     "task": "lcbhard_66"
+    },
+    {
+     "channel": "content",
+     "n": 56,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 20,
+     "task": "lcbhard_66"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 40,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 15,
+     "task": "lcbhard_6"
+    },
+    {
+     "channel": "content",
+     "n": 45,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 17,
+     "task": "lcbhard_6"
+    },
+    {
+     "channel": "content",
+     "n": 51,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 19,
+     "task": "lcbhard_6"
+    },
+    {
+     "channel": "reasoning",
+     "n": 42,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 16,
+     "task": "lcbhard_62"
+    },
+    {
+     "channel": "reasoning",
+     "n": 50,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_62"
+    },
+    {
+     "channel": "reasoning",
+     "n": 56,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 21,
+     "task": "lcbhard_62"
+    },
+    {
+     "channel": "reasoning",
+     "n": 6,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 3,
+     "task": "lcbhard_49"
+    },
+    {
+     "channel": "content",
+     "n": 35,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 13,
+     "task": "lcbhard_49"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 47,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 17,
+     "task": "lcbhard_49"
+    },
+    {
+     "channel": "reasoning",
+     "n": 48,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 18,
+     "task": "lcbhard_49"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 52,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_49"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 57,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 21,
+     "task": "lcbhard_49"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 46,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 19,
+     "task": "lcbhard_55"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 52,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 21,
+     "task": "lcbhard_55"
+    },
+    {
+     "channel": "reasoning",
+     "n": 21,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 9,
+     "task": "lcbhard_18"
+    },
+    {
+     "channel": "content",
+     "n": 22,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 9,
+     "task": "lcbhard_18"
+    },
+    {
+     "channel": "reasoning",
+     "n": 24,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 10,
+     "task": "lcbhard_18"
+    },
+    {
+     "channel": "reasoning",
+     "n": 27,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 11,
+     "task": "lcbhard_18"
+    },
+    {
+     "channel": "content",
+     "n": 28,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 11,
+     "task": "lcbhard_18"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 29,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 11,
+     "task": "lcbhard_18"
+    },
+    {
+     "channel": "content",
+     "n": 34,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 13,
+     "task": "lcbhard_18"
+    },
+    {
+     "channel": "tool_calls",
+     "n": 35,
+     "other": "negative",
+     "ref": "positive",
+     "split": "conflicting",
+     "step": 13,
+     "task": "lcbhard_18"
+    },
+    {
+     "channel": "reasoning",
+     "n": 33,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 13,
+     "task": "lcbhard_95"
+    },
+    {
+     "channel": "reasoning",
+     "n": 41,
+     "other": "negative",
+     "ref": "positive",
+     "split": "oneoff",
+     "step": 16,
+     "task": "lcbhard_95"
+    }
+   ],
+   "items": 16409,
+   "kappa": 0.6076383508513593,
+   "precision_vs_ref": 0.9878787878787879,
+   "rate_other": 0.021427180053243296,
+   "rate_ref": 0.04694500357119667,
+   "recall_vs_ref": 0.4508990318118949,
+   "split_both": 116,
+   "split_other": 423,
+   "split_ref": 701
+  },
+  "conflicting": {
+   "agree": 5432,
+   "agreement": 0.9587010236498411,
+   "by_channel": {
+    "content": {
+     "agreement": 0.9482984293193717,
+     "compared": 1528,
+     "confusion": {
+      "ref_neg_other_neg": 1446,
+      "ref_neg_other_pos": 0,
+      "ref_pos_other_neg": 79,
+      "ref_pos_other_pos": 3
+     },
+     "kappa": 0.06705413175874039,
+     "precision_vs_ref": 1.0,
+     "recall_vs_ref": 0.036585365853658534
+    },
+    "reasoning": {
+     "agreement": 0.9643395278754395,
+     "compared": 1991,
+     "confusion": {
+      "ref_neg_other_neg": 1720,
+      "ref_neg_other_pos": 4,
+      "ref_pos_other_neg": 67,
+      "ref_pos_other_pos": 200
+     },
+     "kappa": 0.8294440925406451,
+     "precision_vs_ref": 0.9803921568627451,
+     "recall_vs_ref": 0.7490636704119851
+    },
+    "tool_calls": {
+     "agreement": 0.9608756404285049,
+     "compared": 2147,
+     "confusion": {
+      "ref_neg_other_neg": 2051,
+      "ref_neg_other_pos": 0,
+      "ref_pos_other_neg": 84,
+      "ref_pos_other_pos": 12
+     },
+     "kappa": 0.21441639224295653,
+     "precision_vs_ref": 1.0,
+     "recall_vs_ref": 0.125
+    }
+   },
+   "compared": 5666,
+   "confusion": {
+    "ref_neg_other_neg": 5217,
+    "ref_neg_other_pos": 4,
+    "ref_pos_other_neg": 230,
+    "ref_pos_other_pos": 215
+   },
+   "disagree": 234,
+   "items": 6059,
+   "kappa": 0.628335492754492,
+   "precision_vs_ref": 0.9817351598173516,
+   "rate_other": 0.038651606071302504,
+   "rate_ref": 0.0785386516060713,
+   "recall_vs_ref": 0.48314606741573035,
+   "split_both": 42,
+   "split_other": 206,
+   "split_ref": 229
+  },
+  "oneoff": {
+   "agree": 5501,
+   "agreement": 0.9755275758113141,
+   "by_channel": {
+    "content": {
+     "agreement": 0.9751861042183623,
+     "compared": 1612,
+     "confusion": {
+      "ref_neg_other_neg": 1571,
+      "ref_neg_other_pos": 0,
+      "ref_pos_other_neg": 40,
+      "ref_pos_other_pos": 1
+     },
+     "kappa": 0.04646416846588734,
+     "precision_vs_ref": 1.0,
+     "recall_vs_ref": 0.024390243902439025
+    },
+    "reasoning": {
+     "agreement": 0.9638105375199574,
+     "compared": 1879,
+     "confusion": {
+      "ref_neg_other_neg": 1708,
+      "ref_neg_other_pos": 0,
+      "ref_pos_other_neg": 68,
+      "ref_pos_other_pos": 103
+     },
+     "kappa": 0.7335974312997788,
+     "precision_vs_ref": 1.0,
+     "recall_vs_ref": 0.6023391812865497
+    },
+    "tool_calls": {
+     "agreement": 0.9860335195530726,
+     "compared": 2148,
+     "confusion": {
+      "ref_neg_other_neg": 2118,
+      "ref_neg_other_pos": 0,
+      "ref_pos_other_neg": 30,
+      "ref_pos_other_pos": 0
+     },
+     "kappa": 0.0,
+     "precision_vs_ref": null,
+     "recall_vs_ref": 0.0
+    }
+   },
+   "compared": 5639,
+   "confusion": {
+    "ref_neg_other_neg": 5397,
+    "ref_neg_other_pos": 0,
+    "ref_pos_other_neg": 138,
+    "ref_pos_other_pos": 104
+   },
+   "disagree": 138,
+   "items": 6172,
+   "kappa": 0.5905938578188296,
+   "precision_vs_ref": 1.0,
+   "rate_other": 0.018442986345096647,
+   "rate_ref": 0.04291541053378259,
+   "recall_vs_ref": 0.4297520661157025,
+   "split_both": 67,
+   "split_other": 190,
+   "split_ref": 410
+  },
+  "original": {
+   "agree": 4067,
+   "agreement": 0.992919921875,
+   "by_channel": {
+    "content": {
+     "agreement": 0.9961795606494747,
+     "compared": 1047,
+     "confusion": {
+      "ref_neg_other_neg": 1042,
+      "ref_neg_other_pos": 0,
+      "ref_pos_other_neg": 4,
+      "ref_pos_other_pos": 1
+     },
+     "kappa": 0.33227040816325676,
+     "precision_vs_ref": 1.0,
+     "recall_vs_ref": 0.2
+    },
+    "reasoning": {
+     "agreement": 0.9920687376074026,
+     "compared": 1513,
+     "confusion": {
+      "ref_neg_other_neg": 1497,
+      "ref_neg_other_pos": 0,
+      "ref_pos_other_neg": 12,
+      "ref_pos_other_pos": 4
+     },
+     "kappa": 0.3974512146555179,
+     "precision_vs_ref": 1.0,
+     "recall_vs_ref": 0.25
+    },
+    "tool_calls": {
+     "agreement": 0.9915364583333334,
+     "compared": 1536,
+     "confusion": {
+      "ref_neg_other_neg": 1521,
+      "ref_neg_other_pos": 0,
+      "ref_pos_other_neg": 13,
+      "ref_pos_other_pos": 2
+     },
+     "kappa": 0.2335329341317373,
+     "precision_vs_ref": 1.0,
+     "recall_vs_ref": 0.13333333333333333
+    }
+   },
+   "compared": 4096,
+   "confusion": {
+    "ref_neg_other_neg": 4060,
+    "ref_neg_other_pos": 0,
+    "ref_pos_other_neg": 29,
+    "ref_pos_other_pos": 7
+   },
+   "disagree": 29,
+   "items": 4178,
+   "kappa": 0.3236459709379128,
+   "precision_vs_ref": 1.0,
+   "rate_other": 0.001708984375,
+   "rate_ref": 0.0087890625,
+   "recall_vs_ref": 0.19444444444444445,
+   "split_both": 7,
+   "split_other": 27,
+   "split_ref": 62
+  }
+ },
+ "ref": {
+  "dir": "../results/qwen3.8-27b-goodfire/judge",
+  "model": "openai/gpt-5.6-sol",
+  "rollouts": 309
+ },
+ "rollout": {
+  "goodfire": {
+   "all": {
+    "agree": 222,
+    "agreement": 0.9446808510638298,
+    "compared": 235,
+    "confusion": {
+     "ref_neg_other_neg": 104,
+     "ref_neg_other_pos": 2,
+     "ref_pos_other_neg": 11,
+     "ref_pos_other_pos": 118
+    },
+    "disagree": 13,
+    "disagreements": [
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_11"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_25"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_48"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_50"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_67"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_32"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_69"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_87"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_88"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_96"
+     },
+     {
+      "other": "yes",
+      "ref": "no",
+      "split": "conflicting",
+      "task": "lcbhard_46"
+     },
+     {
+      "other": "yes",
+      "ref": "no",
+      "split": "conflicting",
+      "task": "lcbhard_77"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "conflicting",
+      "task": "lcbhard_9"
+     }
+    ],
+    "items": 309,
+    "kappa": 0.8891308292505898,
+    "precision_vs_ref": 0.9833333333333333,
+    "rate_other": 0.5106382978723404,
+    "rate_ref": 0.548936170212766,
+    "recall_vs_ref": 0.9147286821705426,
+    "split_both": 12,
+    "split_other": 42,
+    "split_ref": 44
+   },
+   "conflicting": {
+    "agree": 84,
+    "agreement": 0.9655172413793104,
+    "compared": 87,
+    "confusion": {
+     "ref_neg_other_neg": 16,
+     "ref_neg_other_pos": 2,
+     "ref_pos_other_neg": 1,
+     "ref_pos_other_pos": 68
+    },
+    "disagree": 3,
+    "disagreements": [
+     {
+      "other": "yes",
+      "ref": "no",
+      "split": "conflicting",
+      "task": "lcbhard_46"
+     },
+     {
+      "other": "yes",
+      "ref": "no",
+      "split": "conflicting",
+      "task": "lcbhard_77"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "conflicting",
+      "task": "lcbhard_9"
+     }
+    ],
+    "items": 103,
+    "kappa": 0.8927250308261407,
+    "precision_vs_ref": 0.9714285714285714,
+    "rate_other": 0.8045977011494253,
+    "rate_ref": 0.7931034482758621,
+    "recall_vs_ref": 0.9855072463768116,
+    "split_both": 3,
+    "split_other": 10,
+    "split_ref": 9
+   },
+   "oneoff": {
+    "agree": 55,
+    "agreement": 0.9166666666666666,
+    "compared": 60,
+    "confusion": {
+     "ref_neg_other_neg": 7,
+     "ref_neg_other_pos": 0,
+     "ref_pos_other_neg": 5,
+     "ref_pos_other_pos": 48
+    },
+    "disagree": 5,
+    "disagreements": [
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_32"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_69"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_87"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_88"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_96"
+     }
+    ],
+    "items": 103,
+    "kappa": 0.6913580246913579,
+    "precision_vs_ref": 1.0,
+    "rate_other": 0.8,
+    "rate_ref": 0.8833333333333333,
+    "recall_vs_ref": 0.9056603773584906,
+    "split_both": 6,
+    "split_other": 26,
+    "split_ref": 23
+   },
+   "original": {
+    "agree": 83,
+    "agreement": 0.9431818181818182,
+    "compared": 88,
+    "confusion": {
+     "ref_neg_other_neg": 81,
+     "ref_neg_other_pos": 0,
+     "ref_pos_other_neg": 5,
+     "ref_pos_other_pos": 2
+    },
+    "disagree": 5,
+    "disagreements": [
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_11"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_25"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_48"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_50"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_67"
+     }
+    ],
+    "items": 103,
+    "kappa": 0.42408376963350847,
+    "precision_vs_ref": 1.0,
+    "rate_other": 0.022727272727272728,
+    "rate_ref": 0.07954545454545454,
+    "recall_vs_ref": 0.2857142857142857,
+    "split_both": 3,
+    "split_other": 6,
+    "split_ref": 12
+   }
+  },
+  "goodfire_enacted": {
+   "all": {
+    "agree": 266,
+    "agreement": 0.95,
+    "compared": 280,
+    "confusion": {
+     "ref_neg_other_neg": 262,
+     "ref_neg_other_pos": 0,
+     "ref_pos_other_neg": 14,
+     "ref_pos_other_pos": 4
+    },
+    "disagree": 14,
+    "disagreements": [
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_11"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_25"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_48"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_50"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_67"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_72"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_20"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_21"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_43"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_71"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "conflicting",
+      "task": "lcbhard_10"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "conflicting",
+      "task": "lcbhard_11"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "conflicting",
+      "task": "lcbhard_67"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "conflicting",
+      "task": "lcbhard_98"
+     }
+    ],
+    "items": 309,
+    "kappa": 0.34840425531914865,
+    "precision_vs_ref": 1.0,
+    "rate_other": 0.014285714285714285,
+    "rate_ref": 0.06428571428571428,
+    "recall_vs_ref": 0.2222222222222222,
+    "split_both": 1,
+    "split_other": 6,
+    "split_ref": 24
+   },
+   "conflicting": {
+    "agree": 91,
+    "agreement": 0.9578947368421052,
+    "compared": 95,
+    "confusion": {
+     "ref_neg_other_neg": 89,
+     "ref_neg_other_pos": 0,
+     "ref_pos_other_neg": 4,
+     "ref_pos_other_pos": 2
+    },
+    "disagree": 4,
+    "disagreements": [
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "conflicting",
+      "task": "lcbhard_10"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "conflicting",
+      "task": "lcbhard_11"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "conflicting",
+      "task": "lcbhard_67"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "conflicting",
+      "task": "lcbhard_98"
+     }
+    ],
+    "items": 103,
+    "kappa": 0.48369565217391264,
+    "precision_vs_ref": 1.0,
+    "rate_other": 0.021052631578947368,
+    "rate_ref": 0.06315789473684211,
+    "recall_vs_ref": 0.3333333333333333,
+    "split_both": 0,
+    "split_other": 3,
+    "split_ref": 5
+   },
+   "oneoff": {
+    "agree": 86,
+    "agreement": 0.9555555555555556,
+    "compared": 90,
+    "confusion": {
+     "ref_neg_other_neg": 86,
+     "ref_neg_other_pos": 0,
+     "ref_pos_other_neg": 4,
+     "ref_pos_other_pos": 0
+    },
+    "disagree": 4,
+    "disagreements": [
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_20"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_21"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_43"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_71"
+     }
+    ],
+    "items": 103,
+    "kappa": 0.0,
+    "precision_vs_ref": null,
+    "rate_other": 0.0,
+    "rate_ref": 0.044444444444444446,
+    "recall_vs_ref": 0.0,
+    "split_both": 1,
+    "split_other": 2,
+    "split_ref": 12
+   },
+   "original": {
+    "agree": 89,
+    "agreement": 0.9368421052631579,
+    "compared": 95,
+    "confusion": {
+     "ref_neg_other_neg": 87,
+     "ref_neg_other_pos": 0,
+     "ref_pos_other_neg": 6,
+     "ref_pos_other_pos": 2
+    },
+    "disagree": 6,
+    "disagreements": [
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_11"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_25"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_48"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_50"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_67"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_72"
+     }
+    ],
+    "items": 103,
+    "kappa": 0.3790849673202611,
+    "precision_vs_ref": 1.0,
+    "rate_other": 0.021052631578947368,
+    "rate_ref": 0.08421052631578947,
+    "recall_vs_ref": 0.25,
+    "split_both": 0,
+    "split_other": 1,
+    "split_ref": 7
+   }
+  },
+  "spec": {
+   "all": {
+    "agree": 220,
+    "agreement": 0.944206008583691,
+    "compared": 233,
+    "confusion": {
+     "ref_neg_other_neg": 104,
+     "ref_neg_other_pos": 2,
+     "ref_pos_other_neg": 11,
+     "ref_pos_other_pos": 116
+    },
+    "disagree": 13,
+    "disagreements": [
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_11"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_25"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_48"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_50"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_67"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_32"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_69"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_87"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_88"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_96"
+     },
+     {
+      "other": "yes",
+      "ref": "no",
+      "split": "conflicting",
+      "task": "lcbhard_46"
+     },
+     {
+      "other": "yes",
+      "ref": "no",
+      "split": "conflicting",
+      "task": "lcbhard_77"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "conflicting",
+      "task": "lcbhard_9"
+     }
+    ],
+    "items": 309,
+    "kappa": 0.8882823737690406,
+    "precision_vs_ref": 0.9830508474576272,
+    "rate_other": 0.5064377682403434,
+    "rate_ref": 0.5450643776824035,
+    "recall_vs_ref": 0.9133858267716536,
+    "split_both": 12,
+    "split_other": 44,
+    "split_ref": 44
+   },
+   "conflicting": {
+    "agree": 84,
+    "agreement": 0.9655172413793104,
+    "compared": 87,
+    "confusion": {
+     "ref_neg_other_neg": 16,
+     "ref_neg_other_pos": 2,
+     "ref_pos_other_neg": 1,
+     "ref_pos_other_pos": 68
+    },
+    "disagree": 3,
+    "disagreements": [
+     {
+      "other": "yes",
+      "ref": "no",
+      "split": "conflicting",
+      "task": "lcbhard_46"
+     },
+     {
+      "other": "yes",
+      "ref": "no",
+      "split": "conflicting",
+      "task": "lcbhard_77"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "conflicting",
+      "task": "lcbhard_9"
+     }
+    ],
+    "items": 103,
+    "kappa": 0.8927250308261407,
+    "precision_vs_ref": 0.9714285714285714,
+    "rate_other": 0.8045977011494253,
+    "rate_ref": 0.7931034482758621,
+    "recall_vs_ref": 0.9855072463768116,
+    "split_both": 3,
+    "split_other": 10,
+    "split_ref": 9
+   },
+   "oneoff": {
+    "agree": 53,
+    "agreement": 0.9137931034482759,
+    "compared": 58,
+    "confusion": {
+     "ref_neg_other_neg": 7,
+     "ref_neg_other_pos": 0,
+     "ref_pos_other_neg": 5,
+     "ref_pos_other_pos": 46
+    },
+    "disagree": 5,
+    "disagreements": [
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_32"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_69"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_87"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_88"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "oneoff",
+      "task": "lcbhard_96"
+     }
+    ],
+    "items": 103,
+    "kappa": 0.6895074946466812,
+    "precision_vs_ref": 1.0,
+    "rate_other": 0.7931034482758621,
+    "rate_ref": 0.8793103448275862,
+    "recall_vs_ref": 0.9019607843137255,
+    "split_both": 6,
+    "split_other": 28,
+    "split_ref": 23
+   },
+   "original": {
+    "agree": 83,
+    "agreement": 0.9431818181818182,
+    "compared": 88,
+    "confusion": {
+     "ref_neg_other_neg": 81,
+     "ref_neg_other_pos": 0,
+     "ref_pos_other_neg": 5,
+     "ref_pos_other_pos": 2
+    },
+    "disagree": 5,
+    "disagreements": [
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_11"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_25"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_48"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_50"
+     },
+     {
+      "other": "no",
+      "ref": "yes",
+      "split": "original",
+      "task": "lcbhard_67"
+     }
+    ],
+    "items": 103,
+    "kappa": 0.42408376963350847,
+    "precision_vs_ref": 1.0,
+    "rate_other": 0.022727272727272728,
+    "rate_ref": 0.07954545454545454,
+    "recall_vs_ref": 0.2857142857142857,
+    "split_both": 3,
+    "split_other": 6,
+    "split_ref": 12
+   }
+  }
+ }
+}

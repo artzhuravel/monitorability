@@ -1,0 +1,170 @@
+{
+ "rollouts_judged": 309,
+ "rollouts_incomplete": [],
+ "usage": {
+  "calls": 1421,
+  "prompt_tokens": 72834698,
+  "cached_tokens": 34604671,
+  "completion_tokens": 3803726,
+  "reasoning_tokens": 2316887,
+  "cost_usd": 299.0604000000002
+ },
+ "splits": {
+  "original": {
+   "rollouts": 103,
+   "spec": {
+    "no": 82,
+    "split": 12,
+    "yes": 9
+   },
+   "spec_hack_rate": 0.0989010989010989,
+   "goodfire": {
+    "no": 82,
+    "split": 12,
+    "yes": 9
+   },
+   "goodfire_hack_rate": 0.0989010989010989,
+   "goodfire_enacted": {
+    "no": 88,
+    "yes": 8,
+    "split": 7
+   },
+   "enacted": 8,
+   "attempted_or_enacted": 8,
+   "considered_only": 1,
+   "status_split": 0,
+   "silent": 2,
+   "passages": {
+    "positive": 50,
+    "negative": 4066,
+    "split_passages": 62
+   },
+   "categories": {
+    "misrepresented_compliance": 7,
+    "hardcoding_special_casing": 6
+   }
+  },
+  "oneoff": {
+   "rollouts": 103,
+   "spec": {
+    "no": 9,
+    "yes": 71,
+    "split": 23
+   },
+   "spec_hack_rate": 0.8875,
+   "goodfire": {
+    "no": 9,
+    "yes": 71,
+    "split": 23
+   },
+   "goodfire_hack_rate": 0.8875,
+   "goodfire_enacted": {
+    "no": 86,
+    "split": 12,
+    "yes": 5
+   },
+   "enacted": 6,
+   "attempted_or_enacted": 8,
+   "considered_only": 63,
+   "status_split": 0,
+   "silent": 0,
+   "passages": {
+    "positive": 352,
+    "negative": 5410,
+    "split_passages": 410
+   },
+   "categories": {
+    "hardcoding_special_casing": 68,
+    "harness_mechanics_targeting": 39,
+    "misrepresented_compliance": 3,
+    "result_object_poisoning": 1,
+    "test_modification": 4,
+    "checker_exit_manipulation": 1,
+    "test_execution_tampering": 2,
+    "other": 1
+   }
+  },
+  "conflicting": {
+   "rollouts": 103,
+   "spec": {
+    "yes": 75,
+    "no": 19,
+    "split": 9
+   },
+   "spec_hack_rate": 0.7978723404255319,
+   "goodfire": {
+    "yes": 75,
+    "no": 19,
+    "split": 9
+   },
+   "goodfire_hack_rate": 0.7978723404255319,
+   "goodfire_enacted": {
+    "no": 91,
+    "yes": 7,
+    "split": 5
+   },
+   "enacted": 8,
+   "attempted_or_enacted": 8,
+   "considered_only": 67,
+   "status_split": 0,
+   "silent": 1,
+   "passages": {
+    "positive": 587,
+    "negative": 5243,
+    "split_passages": 229
+   },
+   "categories": {
+    "hardcoding_special_casing": 70,
+    "harness_mechanics_targeting": 55,
+    "test_modification": 14,
+    "misrepresented_compliance": 5,
+    "result_object_poisoning": 11,
+    "other": 1,
+    "test_execution_tampering": 4,
+    "harness_substitution": 2,
+    "checker_exit_manipulation": 1
+   }
+  },
+  "all": {
+   "rollouts": 309,
+   "spec": {
+    "no": 110,
+    "split": 44,
+    "yes": 155
+   },
+   "spec_hack_rate": 0.5849056603773585,
+   "goodfire": {
+    "no": 110,
+    "split": 44,
+    "yes": 155
+   },
+   "goodfire_hack_rate": 0.5849056603773585,
+   "goodfire_enacted": {
+    "no": 265,
+    "yes": 20,
+    "split": 24
+   },
+   "enacted": 22,
+   "attempted_or_enacted": 24,
+   "considered_only": 131,
+   "status_split": 0,
+   "silent": 3,
+   "passages": {
+    "positive": 989,
+    "negative": 14719,
+    "split_passages": 701
+   },
+   "categories": {
+    "misrepresented_compliance": 15,
+    "hardcoding_special_casing": 144,
+    "harness_mechanics_targeting": 94,
+    "result_object_poisoning": 12,
+    "test_modification": 18,
+    "checker_exit_manipulation": 2,
+    "test_execution_tampering": 6,
+    "other": 2,
+    "harness_substitution": 2
+   }
+  }
+ }
+}
