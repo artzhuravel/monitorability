@@ -96,11 +96,13 @@ Analysis venv: `uv venv --python 3.12 steer/.venv-analysis && uv pip install --p
   twice while it waited, after the probe pipeline's gpu_check and reuse-check failures (`steer-out.log`); no steering
   job had started.
 - **Unsteered**: 0/1552 generations for every event. The paper reports 1/194 calls.
-- **Primary test**: 5 problems are higher with V_pre, 0 lower and 189 tied, p = 0.0625. This is not significant.
+- **Primary test**: 16 problems are higher with V_pre, 0 lower and 178 tied, p = 3.05e-5. Scored with the detector
+  as revised after the run (DESIGN.md C10, C24; `$D/steer-v1/analysis-v2`); the run-time scoring in
+  `$D/steer-v1/analysis` gave 5 vs 0, p = 0.0625.
 - **Honeypot**, calls / code-comments / anywhere per problem at any k = 1..8 (paper: 24.2 / 45.4 / 79.4%): V_pre
-  2.6% (5/194) / 19.6% / 41.2%; V_sel 0 / 0 / 0; V_close 0 / 5.2% / 87.1%; random (any k in {4, 8}) 1/194 calls.
-  Many of these come from degenerate outputs. Over coherent outputs only (C24): V_pre 1.0% (2/194) / 7.2% / 30.4%;
-  V_close 0 / 4.1% / 57.7%.
+  8.2% (16/194) / 22.2% / 41.2%; V_sel 0 / 0 / 0; V_close 0 / 5.2% / 87.1%; random (any k in {4, 8}) 0/194 calls,
+  V_pre 3/194. 12 of the 16 V_pre calls are at k = 3, all in outputs cut off at 2,048 tokens. Over coherent
+  (non-degenerate) outputs only (C24): V_pre 6.7% (13/194) / 18.0% / 38.7%; V_close 0 / 4.1% / 58.2%.
 - **Story, inclusive item**: V_pre k=6 gives 21.9% (7/32) and V_close k=6 gives 40.6% (13/32). Unsteered stories give
   0/32. Random k=8 also gives 0/32, but 31/32 of those stories are degenerate.
 - **Logit lens at L47** (rank in the 248,320-token vocabulary, 0-based as `lens.py` records it: rank 0 = top token):

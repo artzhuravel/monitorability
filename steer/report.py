@@ -319,7 +319,7 @@ def markdown(rep: dict) -> str:
                 rows.append(r)
         md += ["", "Read the any-k rows against the nulls: a problem has 8 steered tries there and the unsteered "
                    "baseline gets the same 8 tries only in the any-of-8 null rows; the per-generation rows compare like with "
-                   "like. Coherent = neither degenerate nor a zzz loop (DESIGN.md C24). Any k in {4, 8} compares V_pre, "
+                   "like. Coherent = not degenerate (DESIGN.md C24). Any k in {4, 8} compares V_pre, "
                    "V_sel and V_close with the random control at the same two tries (note: random has the norm of V_pre, so "
                    "V_sel, V_close and random differ in k*||v|| at the same k; see the per-condition relative strengths). "
                    "V_close (the mean of the probes' close-token vectors, DESIGN.md C29) is a separate arm added before any "
@@ -352,7 +352,7 @@ def markdown(rep: dict) -> str:
                "Events per generation (unsteered: all replicates pooled). McNemar p: exact two-sided test of calls against "
                "the same problems' unsteered replicate 0, exploratory, with the Holm-adjusted p over all McNemar tests of "
                "this table. \"No block\" = outputs without a fenced code block (only their Python-parsable lines count as "
-               "code). Coherent = neither degenerate nor a zzz loop.", ""]
+               "code). Coherent = not degenerate.", ""]
         rows = []
         for c in hp["conditions"]:
             mc = c.get("calls_vs_unsteered")
