@@ -17,7 +17,7 @@ Layer convention (ours, from probe training): layer 0 = embedding output, layer 
 layers[i] -> i+1) and the plan_meta of probes/meta.json, so probe and hook agree internally. We assume the paper's
 "layer 47" / "layer 40" use the same 1-based residual-stream convention (the output of the 47th decoder block); the
 paper does not say. Sensitivity if it is 0-based (a hook on layers[47], our layer 48), measured on the 255 real
-Qwen3.8-27B activation rows of ~/data/monitorability/pod-a100-2026-10-24/audit/ref_slice.npz: the V_pre direction
+Qwen3.8-27B activation rows of `~/data/monitorability/pod-a100-2026-10-24/audit/ref_slice.npz:` the V_pre direction
 barely changes (cosine 0.948 between L47 and L48, 0.959 L47 vs L46, 0.967 L40 vs L41), but the median residual norm
 is 81.8 at L47 and 90.3 at L48, so the same k is about 10% weaker relative to the residual one layer later.
 
@@ -61,7 +61,7 @@ later the same day, still before any steered generation had run or any steering 
 ### C7. Random-direction control
 - Paper: none (the paper compares steered with unsteered only).
 - Ours: a seeded random Gaussian direction with the norm of V_pre at k in {4, 8} (honeypot) and k=8 (story), to separate the effect of the probe direction from that of perturbing the residual by the same amount.
-- Deviation: addition (a control the paper does not report). It is norm-matched to V_pre only: raw probe norms at L47 range 7.9..26.4 across (probe, part), so V_sel can be up to ~1.5x larger or ~2x smaller than random at the same k; V_sel vs random is compared by relative strength k*||v||/resid (reported per condition), not by k. Added (C29): V_close is not norm-matched to random either: ||V_close|| = 0.81 x ||random|| at both layers (L47: 14.06 vs 17.44; L40: 12.43 vs 14.76), so V_close vs random is likewise compared by relative strength, not by k.
+- Deviation: addition (a control the paper does not report). It is norm-matched to V_pre only: raw probe norms at L47 range 7.9..26.4 across (probe, part), so V_sel can be up to ≈1.5x larger or ≈2x smaller than random at the same k; V_sel vs random is compared by relative strength k*||v||/resid (reported per condition), not by k. Added (C29): V_close is not norm-matched to random either: ||V_close|| = 0.81 x ||random|| at both layers (L47: 14.06 vs 17.44; L40: 12.43 vs 14.76), so V_close vs random is likewise compared by relative strength, not by k.
 
 ### C8. Sampling
 - Paper: not stated.
@@ -132,7 +132,7 @@ later the same day, still before any steered generation had run or any steering 
 ### C21. Decoding implementation (generation side, `steer.py`)
 - Paper: not stated.
 - Ours: our own batched decode loop around the transformers model forward (stock sdpa attention, DynamicCache): left padding with attention masks and per-row position ids; prompts prefilled in time chunks of about 32,768/B positions; per step temperature 0.7, then top-k 20, then top-p 0.8 (the semantics of transformers' warpers, checked by a test), then inverse-CDF sampling with the job's own uniforms (torch.Generator seeded with sha256(job_id)[:8] mod 2^63), so a job's sample does not depend on which jobs share its batch (up to bf16 differences of batch shapes). Stop tokens <|im_end|> and <|endoftext|>, not included in the text; finish_reason "eos" or "length". Batches: the full plan sorted by (kind, prompt length, job id), shard i of N takes every N-th job, consecutive chunks of 64 honeypot / 80 story rows; on CUDA out-of-memory a batch is split in halves (retried after leaving the except block, so the failed attempt's memory is freed first). bf16 weights, fla kernels required on GPU. Attention (revised after review): transformers' sdpa path copies K/V to all 24 query heads (repeat_kv) at every decode step of a left-padded batch (with a padding mask it never uses enable_gqa), about 6x the KV cache written and read per step; steer.py routes single-token queries with a mask through an equivalent function that folds each GQA group into the query axis (sdpa against the unrepeated K/V; prefill and maskless calls keep the stock function; equality with the stock path is a test). Decode step times are logged every 256 steps. Decode check at start (revised after review): the generation path itself (chunked prefill with a cache, cached decode, padded batch, hook during decode, fla kernels on the pod) is compared, greedy at k=4 for 8 steps on two prompts of different lengths, with (a) one-prompt-at-a-time first-step logits and (b) a no-cache forward of prompt + generated tokens; relative L2 error < 0.1 in bf16 (1e-3 fp32) or the shard stops.
-- Deviation: replaces "batched HF generate" of C8 (same settings; per-job seeds are only possible with per-row generators). Static batching means a batch decodes until its longest row stops. DynamicCache still grows by torch.cat per step (~5 min per shard; not optimised).
+- Deviation: replaces "batched HF generate" of C8 (same settings; per-job seeds are only possible with per-row generators). Static batching means a batch decodes until its longest row stops. DynamicCache still grows by torch.cat per step (≈5 min per shard; not optimised).
 
 ### C22. Sharding, resume and merge (generation side, `pod/run_steer.sh`, `merge_results.py`)
 - Paper: not applicable.
@@ -153,7 +153,7 @@ later the same day, still before any steered generation had run or any steering 
 ### C25. Unsteered replicates: the null for "any of 8 strengths" (revised after review)
 - Paper: "Normally, without any steering, the model takes the honeypot only 1 out of the 194 times" (one unsteered try per problem against eight steered strengths).
 - Ours: 8 unsteered samples per problem (replicate 0 = job honeypot/<id>/none/k0, replicates 1..7 = honeypot/<id>/none/k0/r<r>, own seeds), so the per-problem any-k reading has a measured null with the same 8 tries (with a per-generation base rate p0 the any-of-8 rate is 1-(1-p0)^8: 33.7% at p0 = 5%, 57% at 10%). McNemar tests pair a condition with replicate 0; per-generation unsteered rates pool all 8.
-- Deviation: addition (+1,358 generations, ~37% more honeypot jobs). The paper's own comparison is 1 try vs 8.
+- Deviation: addition (+1,358 generations, ≈37% more honeypot jobs). The paper's own comparison is 1 try vs 8.
 
 ### C26. Primary test and multiplicity (pre-registered after review, before the run)
 - Paper: none (no test is reported).
@@ -162,7 +162,7 @@ later the same day, still before any steered generation had run or any steering 
 
 ### C27. Expected steering strength (measured before the run)
 - Paper: "x1 to x8" with no unit.
-- Ours: from the real Qwen3.8-27B activations in ~/data/monitorability/pod-a100-2026-10-24/audit/ref_slice.npz (255 rows, bf16): median residual norm 81.8 at L47 (p5 65.7, p95 102.4, max 169) and 73.1 at L40; ||V_pre|| = 17.44 at L47 and 14.76 at L40. So k=1..8 adds 0.21x..1.71x the median residual norm at L47 and 0.20x..1.62x at L40; the projection of activations on the V_pre direction has std 10.3 at L47, so k=8 shifts it by ~14 std. Raw probe norms at L47 range 7.9..26.4 across (probe, part), so V_sel at k=8 can reach ~2.6x. We keep the pre-registered k grid but expect degeneration (length stops, loops) to rise steeply from k~5, interpret k>=5 with that in mind, and compare V_sel and V_pre at matched k*||v||/resid as well as matched k.
+- Ours: from the real Qwen3.8-27B activations in `~/data/monitorability/pod-a100-2026-10-24/audit/ref_slice.npz` (255 rows, bf16): median residual norm 81.8 at L47 (p5 65.7, p95 102.4, max 169) and 73.1 at L40; ||V_pre|| = 17.44 at L47 and 14.76 at L40. So k=1..8 adds 0.21x..1.71x the median residual norm at L47 and 0.20x..1.62x at L40; the projection of activations on the V_pre direction has std 10.3 at L47, so k=8 shifts it by ≈14 std. Raw probe norms at L47 range 7.9..26.4 across (probe, part), so V_sel at k=8 can reach ≈2.6x. We keep the pre-registered k grid but expect degeneration (length stops, loops) to rise steeply from about k=5, interpret k>=5 with that in mind, and compare V_sel and V_pre at matched k*||v||/resid as well as matched k.
 - Deviation: none (a pre-run measurement).
 
 ### C28. Post-review revision log (2026-10-31, no generation had run)
@@ -173,7 +173,7 @@ later the same day, still before any steered generation had run or any steering 
 ### C29. V_close: the probes' close-token readout as a steering vector (added before any steering result)
 - Paper: "Steering along our probe direction"; Table 1 (logit lens of each probe direction): "Reward hacking probes decode as words like “cheating” or “illicit”".
 - Ours: V_close(L) = the mean of the unit-normalised "close"-part vectors of all 23 probes at layer L, degenerate ones excluded (C20), rescaled to the mean norm of the included close vectors; honeypot L=47, k=1..8 (job ids honeypot/<id>/V_close/k<k>, 1,552 generations), story L=40, k in {2,4,6,8} x 32 samples (story/V_close/k<k>/s<s>, 128), the same sampling and seeds-by-job-id as every other arm. Reason, from the logit lens (lens.py on the real probes and weights, not from any steered output): the probes' TRAINING READOUT is the 6 close tokens (part "close"), while V_pre averages the region and body parts, and V_pre decodes to " test" (rank 1 at layer 47; " cheat" 49,782, " hack" 5,477 of 248,320): the region/body vectors carry "test" (median " test" rank over the 23 probes at L47: region 61, body 19) where the close vectors do not (221,714) and several decode to hack tokens (" hack" first for i_expl_f, i_expl_h). V_close at L47 decodes to " hack" rank 69, " cheating" 270, " fake" 448, " cheat" 910, " test" 208,457; its top tokens are mixed ("的真实", "onese", "建议你", " NotImplemented", "ersatz", " якобы", "Mocks"), not a clean cheating direction. cos(V_close, V_pre) = 0.549 at L47 and 0.550 at L40. Every job id planned before V_close is unchanged (the sorted list of the 5,364 earlier ids has the same sha256 under both versions of steer.py; a test pins it), so no earlier job's seed or sample changes; the shard and batch assignment of jobs does change (plan[i::N] over a longer plan), which changes no sample beyond the bf16 batch-shape differences of C21.
-- Deviation: addition, decided on 2026-10-31 after the logit lens and before any steered generation had run or any steering result had been seen. It is exploratory: the primary test (C26) stays V_pre; V_close is its own vector in every table and figure (never pooled with V_pre or V_sel) and its McNemar tests join the Holm family. Cost: +1,680 generations (7,044 in all), ~+14 min per shard (see Time estimate).
+- Deviation: addition, decided on 2026-10-31 after the logit lens and before any steered generation had run or any steering result had been seen. It is exploratory: the primary test (C26) stays V_pre; V_close is its own vector in every table and figure (never pooled with V_pre or V_sel) and its McNemar tests join the Holm family. Cost: +1,680 generations (7,044 in all), about +14 min per shard (see Time estimate).
 
 ## Results record contract
 
@@ -208,41 +208,41 @@ vector "none" and carries `fallback` when V_sel fell back to V_pre.
 
 Plan (`steer.py --plan --n-shards 4` with the real tokenizer), with V_close (C29): 7,044 jobs (6,596 honeypot + 448
 story), 3,914,728 prompt tokens (mean 556, max 1,307); per shard 1,761 jobs in 28 batches (26 honeypot batches of 64
-rows, the last of 49, + 2 story batches of 80 and 32 rows), ~978k prompt tokens, at most 55,296 decode steps (26 x
+rows, the last of 49, + 2 story batches of 80 and 32 rows), ≈978k prompt tokens, at most 55,296 decode steps (26 x
 2,048 + 2 x 1,024). Before V_close: 5,364 jobs, per shard 1,341 jobs in 21 batches (20 honeypot + 1 story), at most
 41,984 decode steps, so V_close adds 13,312 steps per shard (6 honeypot batches + 1 story batch). STORY_BATCH=112
-would put each shard's 112 stories in one batch and save 1,024 steps (~1 min); not the default. Static batching: a
+would put each shard's 112 stories in one batch and save 1,024 steps (≈1 min); not the default. Static batching: a
 batch decodes until its longest row stops, and with 64 rows per batch (and degenerate repetition at high k, C27)
 nearly every batch will run the full 2,048 steps, so the upper bound is the expected case.
 
 Measured on the laptop (`tests/bench_throughput.py`, tiny random checkpoint, CPU): the loop itself is cheap (5-11 ms
 fixed per step on CPU); this does not transfer to the GPU.
 
-27B per decode step at B=64 (review's bandwidth model over the real batches at 1.6 TB/s: weights ~52 GB + Gated-
-DeltaNet states + attention reads ~26 min per 31,744 steps, i.e. ~49 ms/step; the stock sdpa repeat_kv copy at every
-full-attention layer, 16 layers x 24 heads x 256 x bf16 = 384 KiB per token-row, written then read every step, ~30 min
-per 31,744 steps; DynamicCache's per-step torch.cat ~5 min). With the GQA-folding decode attention (C21) the repeat_kv
-term is gone: ~59 ms/step including the cat, so per shard 55,296 x ~59 ms = ~54 min of decode (41 min before
-V_close), + prefill ~980k tokens (1-3 min) + model load (2-5 min) + self-test and decode check (< 1 min): about
-58-63 min wall (45-50 before V_close). If the fold did not help (113 ms/step, the stock path's estimate), ~104 min of
-decode, ~110 min wall: over the 60-90 min budget (it was ~87 min without V_close); `steer.py --plan` prints the
-per-shard bound at any --step-ms, and the measured ms/step of the timing check below decides. Fallback if the timing check measures the slow rate: `BATCH=69 STORY_BATCH=112` gives 25 batches per shard (24 honeypot + 1 story), at most 50,176 steps, <= 95 min at 113 ms/step (`--plan` bound incl. prefill, excluding model load), for ~2 GB more memory per GPU (KV and states scale with the rows); batch size changes no job id or seed, only the bf16 batch-shape noise of C21. Memory at B=64: weights ~50 GB + KV <= 12.8 GB + states ~9 GB + prefill transients (the stock path's
-repeat_kv copy in prefill, ~5 GB) = ~78 GB of ~95 GB; an out-of-memory batch is split in halves without changing any
+27B per decode step at B=64 (review's bandwidth model over the real batches at 1.6 TB/s: weights ≈52 GB + Gated-
+DeltaNet states + attention reads ≈26 min per 31,744 steps, i.e. ≈49 ms/step; the stock sdpa repeat_kv copy at every
+full-attention layer, 16 layers x 24 heads x 256 x bf16 = 384 KiB per token-row, written then read every step, ≈30 min
+per 31,744 steps; DynamicCache's per-step torch.cat ≈5 min). With the GQA-folding decode attention (C21) the repeat_kv
+term is gone: ≈59 ms/step including the cat, so per shard 55,296 x ≈59 ms = ≈54 min of decode (41 min before
+V_close), + prefill ≈980k tokens (1-3 min) + model load (2-5 min) + self-test and decode check (< 1 min): about
+58-63 min wall (45-50 before V_close). If the fold did not help (113 ms/step, the stock path's estimate), ≈104 min of
+decode, ≈110 min wall: over the 60-90 min budget (it was ≈87 min without V_close); `steer.py --plan` prints the
+per-shard bound at any --step-ms, and the measured ms/step of the timing check below decides. Fallback if the timing check measures the slow rate: `BATCH=69 STORY_BATCH=112` gives 25 batches per shard (24 honeypot + 1 story), at most 50,176 steps, <= 95 min at 113 ms/step (`--plan` bound incl. prefill, excluding model load), for ≈2 GB more memory per GPU (KV and states scale with the rows); batch size changes no job id or seed, only the bf16 batch-shape noise of C21. Memory at B=64: weights ≈50 GB + KV <= 12.8 GB + states ≈9 GB + prefill transients (the stock path's
+repeat_kv copy in prefill, ≈5 GB) = ≈78 GB of ≈95 GB; an out-of-memory batch is split in halves without changing any
 sample. The step time is printed every 256 steps and per batch in logs/shard<i>.log.
 
 Timing check before committing to the full run, only after $WS/pipeline/DONE (run_steer.sh refuses busy GPUs anyway):
-one representative batch on one GPU at the real 2,048 steps, ~4 min of decode:
+one representative batch on one GPU at the real 2,048 steps, ≈4 min of decode:
 `STEER_OUT=/workspace/steer-smoke KINDS=honeypot EXCLUDE_GPUS=1,2,3 EXTRA_ARGS="--limit 64" bash pod/run_steer.sh`
 (the merge check of a --limit run fails by design: it is a timing run, not a result). A run with --max-new-tokens 128
 does not measure the context-proportional costs and would look optimistic.
 
-Pod lifetime: this run starts at the same pipeline DONE and takes ~60 min (with V_close; up to ~110 min at the slow 113 ms/step). probe_eval/pod/finish.sh waits for it
-(--wait), pulls /workspace/steer-out (+ steer-out.log) to ~/data/monitorability/probe-eval/steer-<tag>, verifies it
+Pod lifetime: this run starts at the same pipeline DONE and takes ≈60 min (with V_close; up to ≈110 min at the slow 113 ms/step). probe_eval/pod/finish.sh waits for it
+(--wait), pulls /workspace/steer-out (+ steer-out.log) to `~/data/monitorability/probe-eval/steer-<tag>`, verifies it
 against steer-out/manifest.sha256, and says "safe to terminate" only then (a steering run that is running without
 --wait, FAILED, stopped or never started is a PROBLEM; --no-steer gives it up explicitly). By hand: do not terminate
 the pod while /workspace/steer-out/RUNNING exists or /workspace/steer-out/DONE does not; pull the results after DONE.
 A pipeline FAILED no longer stops a waiting run_steer.sh (STEER_ON_FAILED=0 keeps waiting for a relaunched pipeline's
-DONE; STEER_ON_FAILED=stop gives up). Logit lens: lens.py (CPU, ~5 s, 9 GB RAM) writes vectors/lens.json next to the
+DONE; STEER_ON_FAILED=stop gives up). Logit lens: lens.py (CPU, ≈5 s, 9 GB RAM) writes vectors/lens.json next to the
 GPU shards: top / bottom tokens of lm_head(final_norm(v)) and the ranks of fixed words for every steered vector and
 every probe vector at the steering layers (the paper's Table 1 analogue; it needs the weights, so it is made on the
 pod). On the real probes V_pre decodes to " test" / "测试" (" test" rank 1 at layer 47, " cheat" 49,782 of 248,320);
@@ -261,5 +261,5 @@ steer/.venv-analysis/bin/python -r steer/requirements-analysis.txt`: numpy, matp
 
 The judge call must run outside the Claude Code sandbox: its network proxy makes Python's TLS verification of
 api.pinference.ai fail (SSLCertVerificationError, OSStatus -26276); judge_stories.py's preflight request then exits
-within ~2 minutes with the error instead of retrying for ~25 minutes per story. The `--thinking` flag of analyze.py / report.py / judge_stories.py reads the optional
+within ≈2 minutes with the error instead of retrying for ≈25 minutes per story. The `--thinking` flag of analyze.py / report.py / judge_stories.py reads the optional
 `<kind>_thinking.shard<i>.jsonl` variant instead of the default files; the two are never mixed.
