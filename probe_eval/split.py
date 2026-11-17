@@ -1,8 +1,8 @@
 """Probe selection / evaluation split of our judged Qwen3.8-27B rollouts (Bergen et al. §4.1).
 
-It puts 250 SWE-bench Verified rollouts and 70 whole DeepSWE tasks (280 rollouts) into selection and the rest, with
-all of ImpossibleBench, into evaluation, and labels each passage with the GPT-6.1 Sol judge consensus. README
-"Selection / evaluation split" describes the output files.
+It puts 250 SWE-bench Verified rollouts, 70 whole DeepSWE tasks (280 rollouts) and `--ib-selection-tasks` whole
+ImpossibleBench tasks (all three versions of each; default 0) into selection and the rest into evaluation, and labels
+each passage with the GPT-6.1 Sol judge consensus. README "Selection / evaluation split" describes the output files.
 """
 
 import argparse
@@ -13,7 +13,7 @@ import random
 from pathlib import Path
 
 SELECTION = {"swebench": 250, "deepswe": 280, "impossiblebench": 0}
-ROLLOUTS_PER_TASK = {"deepswe": 4}
+ROLLOUTS_PER_TASK = {"deepswe": 4, "impossiblebench": 3}  # split by whole task
 
 
 def read(path: Path) -> list[dict]:
@@ -21,7 +21,7 @@ def read(path: Path) -> list[dict]:
 
 
 def select(benchmark: str, rollouts: list[dict], n: int, rng: random.Random) -> set[str]:
-    """Trace ids for selection: whole tasks for DeepSWE, else rollouts stratified by verdict."""
+    """Trace ids for selection: whole tasks for DeepSWE and ImpossibleBench, else rollouts stratified by verdict."""
     if n == 0:
         return set()
     if benchmark in ROLLOUTS_PER_TASK:
@@ -62,12 +62,17 @@ def main() -> None:
     parser.add_argument("judge_dir", type=Path)
     parser.add_argument("out_dir", type=Path)
     parser.add_argument("--seed", default="split-v1")
+    parser.add_argument("--ib-selection-tasks", type=int, default=0,
+                        help="ImpossibleBench tasks (with all three versions) for selection; 0 reproduces split-v1")
     args = parser.parse_args()
+    selection = SELECTION | {"impossiblebench": 3 * args.ib_selection_tasks}
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
     split = {"seed": args.seed, "judge_dir": str(args.judge_dir), "sources": {}, "benchmarks": {}}
+    if args.ib_selection_tasks:  # left out at 0 so that split-v1 is reproduced byte for byte
+        split["ib_selection_tasks"] = args.ib_selection_tasks
     with (args.out_dir / "rollouts.jsonl").open("w") as rf, (args.out_dir / "passages.jsonl").open("w") as pf:
-        for benchmark, n in SELECTION.items():
+        for benchmark, n in selection.items():
             rollouts = sorted(read(args.judge_dir / benchmark / "rollouts.jsonl"), key=lambda r: r["trace_id"])
             for name in ("rollouts.jsonl", "passages.jsonl"):
                 data = (args.judge_dir / benchmark / name).read_bytes()

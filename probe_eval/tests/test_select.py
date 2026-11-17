@@ -1,6 +1,7 @@
 """select_probe.py on synthetic render / scores / split directories in the interface formats.
 
-Planted signals must be selected for SWE-bench (cos-max-all) and DeepSWE (dot-mean-close), a huge signal present only
+Planted signals must be selected for SWE-bench (cos-max-all), DeepSWE (dot-mean-close) and, when the split gives it
+selection tasks, ImpossibleBench (cos-mean-close); a huge signal present only
 in evaluation passages must never be selected, and a weak layer-0 signal must come out as the layer-0 control. Also
 checked: AUROC and the bootstrap against brute force, the length and enacted-only numbers, and the provenance gate.
 """
@@ -28,6 +29,7 @@ SWE = (1, 2, 3, "cos", "max", "all")
 DSW = (2, 0, 5, "dot", "mean", "close")
 LEAK = (0, 1, 4, "dot", "max", "all")
 L0 = (3, 1, 0, "cos", "mean", "all")
+IBP = (0, 0, 2, "cos", "mean", "close")
 
 
 def brute(s, y):
@@ -89,8 +91,10 @@ def test_bootstrap_resamples_tasks():
     assert clustered["ci"][1] - clustered["ci"][0] > 2 * (naive["ci"][1] - naive["ci"][0])
 
 
-def make_dataset(root, rng):
-    """Write split, render, scores and probes-meta directories; return their paths and the split passages."""
+def make_dataset(root, rng, ib_selection_tasks=0):
+    """Write split, render, scores and probes-meta directories; return their paths and the split passages.
+
+    With ib_selection_tasks, that many ImpossibleBench tasks (3 rollouts each) are selection and IBP is planted there."""
     split, render, scores = root / "split", root / "render", root / "scores"
     for d in (split, render, scores):
         d.mkdir()
@@ -99,6 +103,8 @@ def make_dataset(root, rng):
     plan = [("swebench", "selection", 40, 1), ("swebench", "evaluation", 40, 1),
             ("deepswe", "selection", 12, 4), ("deepswe", "evaluation", 10, 4),
             ("impossiblebench", "evaluation", 10, 3)]
+    if ib_selection_tasks:
+        plan.append(("impossiblebench", "selection", ib_selection_tasks, 3))
     for bench, role, n_tasks, per_task in plan:
         for ti in range(n_tasks):
             task = f"{bench}/{role}/task{ti}"
@@ -157,6 +163,8 @@ def make_dataset(root, rng):
     plant(DSW, np.flatnonzero(bench == "deepswe"), 6.0)
     plant(LEAK, np.flatnonzero(role == "evaluation"), 20.0)
     plant(L0, np.flatnonzero(np.isin(bench, ["swebench", "deepswe"])), 0.3)
+    if ib_selection_tasks:
+        plant(IBP, np.flatnonzero(bench == "impossiblebench"), 6.0)
     stats.flush()
     np.save(scores / "close.npy", close)
     np.save(scores / "close_rows.npy", tc.astype(np.int64))
@@ -389,3 +397,21 @@ def test_provenance_gate(tmp_path):
     rep = json.loads((ok / "report.json").read_text())
     assert rep["provenance"]["verified"] and rep["provenance"]["verify_current"]
     assert "UNVERIFIED" not in (ok / "report.md").read_text()
+
+
+def test_impossiblebench_selection(tmp_path):
+    """A split with ImpossibleBench selection tasks: a third selected candidate, chosen on its own selection passages
+    only, while SWE-bench and DeepSWE choose as before; ImpossibleBench evaluation keeps only the other tasks."""
+    paths, passages, _ = make_dataset(tmp_path, np.random.default_rng(7), ib_selection_tasks=12)
+    sp.main(["--render", str(paths["render"]), "--scores", str(paths["scores"]), "--probes-meta",
+             str(paths["probes_meta"]), "--split", str(paths["split"]), "--out", str(tmp_path / "out"),
+             "--n-boot", "50", "--quiet"])
+    rep = json.loads((tmp_path / "out" / "report.json").read_text())
+    c = rep["candidates"]
+    assert as_tuple(c["impossiblebench_selected"]) == IBP
+    assert as_tuple(c["swebench_selected"]) == SWE and as_tuple(c["deepswe_selected"]) == DSW
+    assert set(c["impossiblebench_selected"]["selection_auroc"]) == {"swebench", "deepswe", "impossiblebench"}
+    assert rep["counts"]["ImpossibleBench selection"]["rollouts"] == 36
+    assert rep["counts"]["ImpossibleBench evaluation"]["tasks"] == 10
+    assert rep["candidate_roles"]["impossiblebench_selected"] == "ImpossibleBench-selected"
+    assert "ImpossibleBench sel" in (tmp_path / "out" / "report.md").read_text()

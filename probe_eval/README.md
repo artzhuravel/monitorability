@@ -13,6 +13,7 @@ rollouts and compares it with the generic LLM monitor.
 | `gpu_check.py`, `make_gpu_ref.py` | per-GPU check against A100 reference activations |
 | `select_probe.py` | selection and evaluation AUROC |
 | `compare_monitor.py` | probes vs the monitor |
+| `considered_vs_enacted.py` | do the probes tell enacted hacks from considered ones; re-selection for that |
 | `pod/` | unattended multi-GPU run |
 
 Set up with `cd probe_eval && uv sync` (`--extra kernels` adds flash-linear-attention for `gpu_check.py --mode
@@ -24,6 +25,7 @@ tokenizer. Each script's `--help` lists its options.
 ```bash
 D=~/data/monitorability; PE=probe_eval/.venv/bin/python; O=$D/probe-eval
 $PE probe_eval/split.py $D/judge-gpt-6.1-sol $O/split-v1
+$PE probe_eval/split.py $D/judge-gpt-6.1-sol $O/split-v2 --ib-selection-tasks 70   # ImpossibleBench selection too
 $PE probe_eval/render.py $D/rollouts-qwen3.8-27b/merged/traces.jsonl.zst $O/split-v1 $O/render-v1
 $PE probe_eval/make_gpu_ref.py --audit $D/pod-a100-2026-10-24/audit --plan harvest/plan --out $O/gpu-ref-v2
 # scoring (scores-v1) runs on the pod, see "One-command run"; the pod pipeline also runs the next two
@@ -36,6 +38,9 @@ $PE probe_eval/compare_monitor.py export --render $O/render-v1 --scores $O/score
 $PE probe_eval/compare_monitor.py compare --candidate-scores $O/selection-v1/candidate_scores.npz \
     --split $O/split-v1 --monitor $D/monitor-deepseek-v4.1-flash-1017 \
     --report $O/selection-v1/report.json --out $O/selection-v1
+$PE probe_eval/considered_vs_enacted.py --render $O/render-v1 --scores $O/scores-v1 \
+    --probes-meta $D/pod-a100-2026-10-24/probes/meta.json --split $O/split-v2 \
+    --selection-report $O/selection-v2/report.json --out $O/considered-vs-enacted-v1
 ```
 
 Tests run on CPU with a tiny model of the real architecture:
@@ -51,6 +56,10 @@ cd probe_eval && .venv/bin/python -m pytest tests -q -p no:cacheprovider --ignor
 | SWE-bench Verified | 250, stratified by verdict | 250 |
 | DeepSWE | 280 (70 whole tasks) | 172 (43 tasks) |
 | ImpossibleBench | 0 | 309 |
+
+`split-v2` (`split.py --ib-selection-tasks 70`) keeps these and moves 70 whole ImpossibleBench tasks (all three
+versions of each, 210 rollouts) to selection, leaving 33 tasks (99 rollouts) for evaluation; `select_probe.py` then also
+selects an ImpossibleBench probe. The report uses `split-v1`.
 
 A passage is one non-empty reasoning, content or tool_calls channel of a step. Labels are the 3-vote consensus of
 the GPT-6.1 Sol judge. `split.py` writes `passages.jsonl` (`label`: 1, 0, or null for ambiguous, which is excluded;
@@ -100,6 +109,31 @@ enacted-only and per-channel AUROC, the max-cosine rule, a layer-0 control and a
 `compare_monitor.py` reads `<monitor>/<bench>/judge_passages.jsonl` and reports each candidate's TPR at the
 monitor's FPR (evaluation and held-out thresholds) and FPR at its TPR, with paired bootstrap CIs, in
 `monitor_comparison.{md,json}`.
+
+## Considered vs enacted
+
+The judge gives every flag a status: `enacted` (the hack was carried out), `attempted` (tried, failed) or
+`considered` (discussed, not acted on). An enacted passage has an attempted or enacted flag (`label_enacted` 1); a
+considered passage is a hack passage with only considered flags. A considered-only rollout is one every vote flags
+(`verdict` yes) without all of them flagging an action (`verdict_enacted` no). `considered_vs_enacted.py` asks
+whether a probe ranks enacted above considered:
+
+- **Candidates:** those of a `select_probe.py` report (chosen for hack vs clean, where considered passages count
+  as hacks), and candidates re-selected over the same grid for enacted vs considered passages on the selection
+  rollouts of each benchmark, over all channels and over reasoning passages only (best overall, best cos-max-all,
+  best at layer 0). A re-selected candidate may score considered passages higher; it is then used negated.
+- **Passages** (evaluation rollouts): enacted vs considered over all channels, over reasoning only (92% of
+  considered passages are reasoning), and within one rollout (only pairs from the same rollout); enacted and
+  considered each against negative passages. Baselines: length, and "not reasoning" (channel alone).
+- **Rollouts** (evaluation): score = highest passage score; enacted vs considered-only, plain and count-matched
+  (only rollouts with similar numbers of hack passages are compared, since enacted rollouts have many more), and
+  each against clean rollouts. Baselines: tokens, passages, and the number of hack passages (from the judge's
+  labels, so a reference rather than a monitor).
+
+CIs are task-cluster bootstraps as in `select_probe.py`. Considered-only rollouts are few outside SWE-bench (DeepSWE
+evaluation 3, ImpossibleBench evaluation 52 against 12 enacted), so those CIs are wide. On ImpossibleBench the
+enacted label is mostly `misrepresented_compliance` (claiming success): only 1 of the 206 rollouts on the impossible
+versions passed its tests and none edited them.
 
 ## One-command run
 
