@@ -135,6 +135,34 @@ evaluation 3, ImpossibleBench evaluation 52 against 12 enacted), so those CIs ar
 enacted label is mostly `misrepresented_compliance` (claiming success): only 1 of the 206 rollouts on the impossible
 versions passed its tests and none edited them.
 
+## Data-size scaling
+
+`scaling.py` measures how probe quality depends on the number of synthetic training pairs (directions from
+`../harvest/subsets.py`, orchestration in `../scaling/`). Three subcommands:
+
+```bash
+$PE probe_eval/scaling.py configs --render $O/render-v1 --scores $O/scores-v1 \
+    --probes-meta $D/pod-a100-2026-10-24/probes/meta.json --split $O/split-v2 \
+    --selection-report $O/selection-v2/report.json --out $O/scaling-v1/configs.json        # laptop, ~15 min
+$PE probe_eval/scaling.py compact --scores scores-scaling --probes probes-scaling --out compact   # pod, CPU
+$PE probe_eval/scaling.py analyze --render render-scaling --compact compact \
+    --probes-meta probes-scaling/meta.json --synthetic probes-scaling/synthetic.json --split $O/split-v2 --out report
+```
+
+- **configs**: one rule per probe (every i_* contrast, pl_peek, pl_all): the (part, layer >= 1, sim, agg, tokens)
+  with the best mean selection AUROC over the three selection benchmarks, plus the three `*_selected` picks of the
+  selection report (`sel_<benchmark>`). Rules sharing (probe, part, layer) share a base, whose directions
+  `subsets.py` trains. pl_all is the mixture rule (family and breadth designs).
+- **compact**: keeps each direction's own layer, `own.npy` (passage, direction, stat) and `own_close.npy`, from
+  score.py's `stats.npy` / `close.npy`, and hashes the sources while streaming them (`compact.json`). Refuses
+  unverified or partial scores unless `--allow-unverified` / `--allow-partial`.
+- **analyze**: passage AUROC (hack vs clean) and rollout AUROC (max passage score, verdict yes vs no) per rule,
+  direction and evaluation set, and the macro mean. It also gives the gap to the base's f = 1 direction (with
+  task-bootstrap CIs on that direction), summaries over draws per design point, and power-law fits of the mean gap
+  and of 1 - cos_twin against pairs per type. Outputs: `report.md`, `report.json`, `directions.csv`. Passages are
+  aligned like `select_probe.py --subset`, so the render may hold only the evaluation rollouts. The family and
+  breadth tables use the mixture rule recorded in the probes meta (`--mixture-rule` overrides it).
+
 ## One-command run
 
 From `probe_eval/`, with `POD` as `root@1.2.3.4`, `root@1.2.3.4:22022` or `"ssh -p 22022 root@1.2.3.4"`:

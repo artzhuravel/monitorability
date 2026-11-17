@@ -94,6 +94,35 @@ without one family). Token sets: `close` (6 closing tokens), `region`, `body` (r
 `summary.csv` best layer is picked on ~40 validation examples per class; use
 `probe_eval/select_probe.py` for selection on real rollouts.
 
+## Data-size scaling
+
+`subsets.py` trains difference-of-means directions on subsets of the train groups (tasks) for the
+probe training-data scaling experiment; `probe_eval/scaling.py configs` writes its `configs.json`
+(scoring rules, each with a base `(probe, part, layer)`).
+
+```bash
+python subsets.py --plan plan --acts <acts> --configs configs.json --out <probes-scaling> \
+    [--reference-probes <train.py probes>] [--seed 0] [--draws 10] \
+    [--fractions 0.01,0.025,0.05,0.1,0.25,0.5,0.65,0.8,1] [--mixture-draws 5] [--device cuda|cpu]
+```
+
+- `rep`, every base: per draw a fixed permutation of each dataset's train groups; fraction f takes
+  the first `max(1, round(f * n))` groups of every dataset (nested across f). A twin (the last as
+  many groups, disjoint) is trained up to f = 0.5 for `cos_twin` only. f = 1 is train.py's probe;
+  `--reference-probes` checks it (cosine >= 0.99999, relative L2 <= 1e-4) and stops otherwise.
+- `fam`, mixture base (pl_all): all groups of three families plus fraction f in {0, 0.1, 0.25,
+  0.5, 0.8} of the fourth (f = 0 is `lofo_<family>`).
+- `breadth`, mixture base: budgets of 30/60/150 pairs over k in {1, 2, 3, 5, all 12} of pl_all's
+  pair types, the budget split as evenly as possible, random groups per type.
+
+Training examples are train.py's (a tool call shared by several pairs counts once, with all its
+tokens). Outputs in `<probes-scaling>/`: `probes.npy` float32 `(direction, layer, 1, hidden)`,
+nonzero only at the direction's own layer, so score.py lists the other slots as degenerate;
+`meta.json` (`parts: ["dir"]`, per direction its design, fraction, draw and group and pair counts);
+`synthetic.json`/`.csv` (cosine to f = 1 and to the twin, validation AUROC on the probe's own
+contrast and on pl_all per rule). Directions are named `<probe>@<part>@L<layer>|rep|f0.100|s3`,
+`...|fam|pl_suite|f0.250|s1`, `...|breadth|B60|k5|s2`. `python tests/test_subsets.py` tests it.
+
 ## Tests
 
 With the harvest venv (`uv sync`), each prints `ok`:
