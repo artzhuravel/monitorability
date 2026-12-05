@@ -4,7 +4,9 @@ A replication of Bergen et al. (Goodfire, 2026), "Monitoring and Discovering Rew
 Representations during LLM Evaluations" (arXiv 2609.19101; PDF in the repo root, git-lfs), on Qwen3.8-27B. The code
 generates on-policy agent rollouts on SWE-bench Verified, DeepSWE and ImpossibleBench, labels them with an LLM judge,
 trains difference-of-means probes on Goodfire's synthetic contrasts, selects and evaluates probes against a generic
-LLM monitor, and repeats the honeypot and exam-story steering experiments.
+LLM monitor, and repeats the honeypot and exam-story steering experiments. Later work tests whether probes tell a
+hack the model carries out from one it only considers (`two_tests/`), with probes trained on new synthetic contrasts
+and on the judge's labels.
 
 ## Components
 
@@ -15,12 +17,18 @@ LLM monitor, and repeats the honeypot and exam-story steering experiments.
 | [`harvest/`](harvest/README.md) | synthetic-contrast plan, activation extraction, probe training ([audit](harvest/audit/README.md)) |
 | [`probe_eval/`](probe_eval/README.md) | selection/evaluation split, rendering, per-token scoring, probe selection, monitor comparison |
 | [`steer/`](steer/README.md) | honeypot and exam-story steering, logit lens; [`DESIGN.md`](steer/DESIGN.md) is the pre-registration |
+| [`scaling/`](scaling/README.md) | how many synthetic pairs a probe needs: subsets of Goodfire's pairs, one GPU job |
+| [`two_tests/`](two_tests/README.md) | Test A (enacted vs considered reasoning) and Test B (predicting a later hack) for every probe and the text monitor |
 
 ## Setup
 
 ```bash
 git clone --recurse-submodules <repo-url>   # or: git submodule update --init
 ```
+
+The synthetic contrast pairs beyond Goodfire's (exploit_fixture, reasoned_enacted, shortcut_salience,
+authorization_permission) were generated with contrastgen, which is private for now; the pairs are available on
+request.
 
 `reward-hack-data/` is Goodfire's data release (Hugging Face `Goodfire/reward-hack-data`, ~4.8 GB, git-lfs). One
 environment per component:
