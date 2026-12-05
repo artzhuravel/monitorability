@@ -17,6 +17,8 @@ evaluation (`../probe_eval/split.py`); the generic monitor is the baseline point
 | `monitor.py` | generic LLM monitor: one pass per rollout |
 | `monitor_labels.py` | monitor records to passage and rollout labels |
 | `evaluate_monitor.py` | monitor vs judge labels on the probe split |
+| `outcome_monitor.py` | text monitor for the end-of-reasoning test: from the transcript up to a considered reasoning block, will the rollout go on to enact a hack? |
+| `testa_monitor.py` | Test A text monitor: is the hack in a flagged reasoning block carried out or only considered? (`../two_tests`) |
 | `check_release.py`, `check_generic.py` | offline checks against Goodfire's release |
 | `audit/` | blind audit of verification-misrepresentation flags, and judge-vs-Goodfire comparison |
 | `impossiblebench-judge-comparison/` | earlier judge-model comparison on ImpossibleBench ([README](impossiblebench-judge-comparison/README.md)) |

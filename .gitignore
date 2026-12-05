@@ -13,3 +13,7 @@ rollouts/outputs/
 steer/data/raw/
 steer/out/
 steer/results/
+# private or regenerable: contrastgen (its own repository), agent notes, plans of contrastgen pairs
+contrastgen/
+HANDOVER.md
+harvest/plan-*/

@@ -1,6 +1,6 @@
 """Select the probe on the selection rollouts and evaluate it on the rest (Bergen et al. §4.1; laptop).
 
-For each selection benchmark (SWE-bench, DeepSWE) it keeps the candidate (probe, part, layer, sim, agg, tokens) with
+For each benchmark with selection rollouts in the split (SWE-bench and DeepSWE; also ImpossibleBench in split-v2) it keeps the candidate (probe, part, layer, sim, agg, tokens) with
 the highest passage AUROC on the selection passages, then reports AUROC with task-bootstrap CIs on the evaluation
 passages. Outputs: report.json, report.md and selection_top.csv; README "Selection and evaluation" has the details.
 """
@@ -20,7 +20,7 @@ AGGS = ("max", "mean")
 TOKENS = ("all", "close")
 STAT = {("dot", "max"): 0, ("dot", "mean"): 1, ("cos", "max"): 2, ("cos", "mean"): 3}  # last axis of stats.npy
 PRIMARY = ("cos", "max", "all")
-SELECT_BENCHMARKS = ("swebench", "deepswe")
+SELECT_BENCHMARKS = ("swebench", "deepswe", "impossiblebench")  # those with selection rollouts in the split
 EVAL_SETS = {"swebench": ("swebench", "evaluation"), "deepswe": ("deepswe", "evaluation"),
              "impossiblebench": ("impossiblebench", "evaluation")}
 SET_NAMES = {"swebench": "SWE-bench", "deepswe": "DeepSWE", "impossiblebench": "ImpossibleBench"}
@@ -143,24 +143,33 @@ def auroc(scores, labels):
     return float(auroc_rows(np.asarray(scores, dtype=np.float64)[None], labels)[0])
 
 
-def weighted_auroc(scores, y, w, chunk=100):
-    """AUROC under integer passage weights w (B, n): each passage counted w times (a bootstrap resample)."""
+def weighted_mw(scores, y, w, chunk=100):
+    """Mann-Whitney pair counts under integer passage weights w (B, n), each passage counted w times: (num, den),
+    num = weight of (positive, negative) pairs with the positive scored higher (ties 1/2), den = weight of all."""
     scores = np.asarray(scores, dtype=np.float64)
     y = np.asarray(y, dtype=bool)
     order = np.argsort(scores, kind="stable")
     s = scores[order]
-    starts = np.flatnonzero(np.r_[True, s[1:] != s[:-1]])
+    starts = np.flatnonzero(np.r_[True, s[1:] != s[:-1]]) if len(s) else np.zeros(0, dtype=np.int64)
     yo = y[order]
-    out = np.empty(len(w))
+    num, den = np.zeros(len(w)), np.zeros(len(w))
+    if not len(s):
+        return num, den
     for b0 in range(0, len(w), chunk):
         wo = np.asarray(w[b0:b0 + chunk], dtype=np.float64)[:, order]
         wp = np.add.reduceat(wo * yo, starts, axis=1)  # positive weight per run of equal scores
         wn = np.add.reduceat(wo * ~yo, starts, axis=1)
         below = np.cumsum(wn, axis=1) - wn
-        den = wp.sum(1) * wn.sum(1)
-        with np.errstate(invalid="ignore", divide="ignore"):
-            out[b0:b0 + chunk] = np.where(den > 0, (wp * (below + 0.5 * wn)).sum(1) / den, np.nan)
-    return out
+        num[b0:b0 + chunk] = (wp * (below + 0.5 * wn)).sum(1)
+        den[b0:b0 + chunk] = wp.sum(1) * wn.sum(1)
+    return num, den
+
+
+def weighted_auroc(scores, y, w, chunk=100):
+    """AUROC under integer passage weights w (B, n): each passage counted w times (a bootstrap resample)."""
+    num, den = weighted_mw(scores, y, w, chunk)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.where(den > 0, num / den, np.nan)
 
 
 def task_counts(n_tasks, n_boot, seed):
@@ -205,7 +214,7 @@ class Data:
     """Split passages joined to the render and scores outputs, row-aligned."""
 
     def __init__(self, render, scores, probes_meta, split, allow_partial=False, subset=False, keep_unfaithful=False,
-                 allow_unverified=False):
+                 allow_unverified=False, only_probes=None):
         self.paths = {"render": str(render), "scores": str(scores), "probes_meta": str(probes_meta),
                       "split": str(split)}
         self.provenance = provenance(scores, probes_meta)
@@ -258,7 +267,8 @@ class Data:
             sel = set(self.task[(self.benchmark == b) & (self.role == "selection")])
             ev = set(self.task[(self.benchmark == b) & (self.role == "evaluation")])
             assert not sel & ev, f"{b}: {len(sel & ev)} tasks in both selection and evaluation"
-        assert (self.role[self.benchmark == "impossiblebench"] == "evaluation").all()
+        self.select_benchmarks = tuple(b for b in SELECT_BENCHMARKS
+                                       if ((self.benchmark == b) & (self.role == "selection")).any())
 
         self.stats = load_array(scores / "stats.npy", (L, P * Q, 4))
         if self.stats.shape != (self.n, L, P * Q, 4):
@@ -292,6 +302,17 @@ class Data:
         vindex = {f"{p}/{q}": i for i, (p, q) in enumerate((p, q) for p in self.probes for q in self.parts)}
         for d in self.degenerate_list:
             self.degenerate[self.layers.index(d["layer"]), vindex[d["vector"]]] = True
+        # --only-probes: the other probes' vectors are scored but never candidates (one selection per probe set
+        # when several sets share a scoring run).
+        self.only_probes = only_probes
+        if only_probes is not None and not only_probes:
+            raise ValueError("--only-probes names no probe")
+        if only_probes:
+            if unknown := [p for p in only_probes if p not in self.probes]:
+                raise ValueError(f"--only-probes not in {probes_meta}: {unknown}")
+            for pi, p in enumerate(self.probes):
+                if p not in only_probes:
+                    self.degenerate[:, pi * Q:(pi + 1) * Q] = True
         self.sha = {"split_passages": sha256(split / "passages.jsonl"),
                     "render_passages": sha256(render / "passages.jsonl"), "probes_meta": sha256(probes_meta)}
 
@@ -325,18 +346,23 @@ class Data:
 
 def selection_grid(data, max_gb=2.0, log=print):
     """Selection AUROC of every candidate: {benchmark: (L, P, Q, S, A, T)} on role=selection labeled passages."""
-    P, Q, L = len(data.probes), len(data.parts), len(data.layers)
-    V = P * Q
-    sel = {b: data.rows(b, "selection") for b in SELECT_BENCHMARKS}
+    sel = {b: data.rows(b, "selection") for b in data.select_benchmarks}
     for b, r in sel.items():
         assert (data.role[r] == "selection").all() and (data.benchmark[r] == b).all()
         assert set(np.unique(data.label[r])) <= {0, 1}
-    union = np.unique(np.concatenate(list(sel.values())))
-    where = {b: np.searchsorted(union, r) for b, r in sel.items()}
-    y = {b: data.label[r] == 1 for b, r in sel.items()}
+    return auroc_grid(data, {b: (r, data.label[r] == 1) for b, r in sel.items()}, max_gb, log)
+
+
+def auroc_grid(data, sets, max_gb=2.0, log=print):
+    """AUROC of every candidate on each passage set: {name: (rows, y)} -> {name: (L, P, Q, S, A, T)}; rows sorted."""
+    P, Q, L = len(data.probes), len(data.parts), len(data.layers)
+    V = P * Q
+    union = np.unique(np.concatenate([r for r, _ in sets.values()]))
+    where = {b: np.searchsorted(union, r) for b, (r, _) in sets.items()}
+    y = {b: np.asarray(yy, dtype=bool) for b, (_, yy) in sets.items()}
     tc = np.flatnonzero(data.close_row[union] >= 0)  # positions in union of tool_calls passages
     crows = data.close_row[union[tc]]
-    grid = {b: np.full((L, P, Q, len(SIMS), len(AGGS), len(TOKENS)), np.nan) for b in SELECT_BENCHMARKS}
+    grid = {b: np.full((L, P, Q, len(SIMS), len(AGGS), len(TOKENS)), np.nan) for b in sets}
     per_layer = len(union) * V * 4 * 4
     group = max(1, int(max_gb * 1e9 / (3 * per_layer)))
     t0 = time.time()
@@ -347,7 +373,7 @@ def selection_grid(data, max_gb=2.0, log=print):
         for j in range(l1 - l0):
             src = {"all": block[:, j], "close": block[:, j].copy()}
             src["close"][tc] = cblock[:, j]
-            for b in SELECT_BENCHMARKS:
+            for b in sets:
                 x = np.empty((V, len(SIMS), len(AGGS), len(TOKENS), len(where[b])), dtype=np.float32)
                 for si, s in enumerate(SIMS):
                     for ai, a in enumerate(AGGS):
@@ -443,16 +469,21 @@ def table(header, rows):
 
 def write_markdown(path, rep):
     sel, ev, cands = rep["selection"], rep["evaluation"], rep["candidates"]
+    sb = list(sel)
     names = list(cands) + ["length"]
     pretty = {n: rep["candidate_roles"].get(n, n) for n in names}
     pretty["length"] = "passage length (ntokens)"
     md = ["# Probe selection and evaluation", "",
-          f"Candidates: {rep['config']['n_candidates']} per benchmark ({len(rep['config']['probes'])} probes x "
+          f"Candidates: {rep['config']['n_candidates']} per benchmark "
+          f"({len(rep['config'].get('only_probes') or rep['config']['probes'])} probes x "
           f"{len(rep['config']['parts'])} parts x {len(rep['config']['layers'])} layers x sim {{cos, dot}} x agg "
           "{max, mean} x tokens {all, close}). Selection uses role=selection passages only. The AUROCs in \"Selected "
           "candidates\", \"Best candidate per family on selection\" and \"Best selection AUROC by layer\" are on "
           "selection passages; every AUROC from \"Evaluation AUROC\" on is on passages never used for a choice. AUROC is not flipped. CIs: 95% "
           f"percentile bootstrap over tasks, {rep['config']['n_boot']} resamples, seed {rep['config']['seed']}.", ""]
+    if rep["config"].get("only_probes"):
+        md += [f"Only these probes were candidates (the others were scored but left out): "
+               f"{', '.join(rep['config']['only_probes'])}.", ""]
     prov = rep.get("provenance") or {}
     if prov and not prov.get("verified", True):
         md += ["**UNVERIFIED SCORES (--allow-unverified): " + "; ".join(prov.get("problems", [])) + ".**", ""]
@@ -483,9 +514,9 @@ def write_markdown(path, rep):
     md += ["## Selected candidates", "", "Selection AUROC on each selection set (the choice uses only its own).", ""]
     rows = []
     for n, c in cands.items():
-        rows.append([pretty[n], c["probe"], c["part"], c["layer"], c["sim"], c["agg"], c["tokens"],
-                     f"{c['selection_auroc']['swebench']:.3f}", f"{c['selection_auroc']['deepswe']:.3f}"])
-    md += [table(["Candidate", "Probe", "Part", "Layer", "Sim", "Agg", "Tokens", "SWE-bench sel", "DeepSWE sel"],
+        rows.append([pretty[n], c["probe"], c["part"], c["layer"], c["sim"], c["agg"], c["tokens"]]
+                    + [f"{c['selection_auroc'][b]:.3f}" for b in sb])
+    md += [table(["Candidate", "Probe", "Part", "Layer", "Sim", "Agg", "Tokens"] + [f"{SET_NAMES[b]} sel" for b in sb],
                  rows), ""]
 
     def eval_table(variant, title, note=""):
@@ -498,20 +529,20 @@ def write_markdown(path, rep):
 
     md += ["## Best candidate per family on selection", ""]
     rws = []
-    for fam in sel["swebench"]["families"]:
+    for fam in sel[sb[0]]["families"]:
         r = [fam]
-        for b in SELECT_BENCHMARKS:
+        for b in sb:
             f = sel[b]["families"].get(fam)
             r.append(f"{f['auroc']:.3f} ({f['probe']} / {f['part']} / L{f['layer']})" if f else "n/a")
         rws.append(r)
-    md += [table(["sim-agg-tokens", "SWE-bench sel", "DeepSWE sel"], rws), ""]
+    md += [table(["sim-agg-tokens"] + [f"{SET_NAMES[b]} sel" for b in sb], rws), ""]
 
     md += ["## Best selection AUROC by layer", ""]
     rws = []
     for i, layer in enumerate(rep["config"]["layers"]):
-        rws.append([layer] + [f"{sel[b]['best_by_layer'][i]:.3f}" for b in SELECT_BENCHMARKS]
-                   + [f"{sel[b]['best_by_layer_primary'][i]:.3f}" for b in SELECT_BENCHMARKS])
-    md += [table(["Layer", "SWE-bench (any)", "DeepSWE (any)", "SWE-bench (cos-max-all)", "DeepSWE (cos-max-all)"],
+        rws.append([layer] + [f"{sel[b]['best_by_layer'][i]:.3f}" for b in sb]
+                   + [f"{sel[b]['best_by_layer_primary'][i]:.3f}" for b in sb])
+    md += [table(["Layer"] + [f"{SET_NAMES[b]} (any)" for b in sb] + [f"{SET_NAMES[b]} (cos-max-all)" for b in sb],
                  rws), ""]
     md += eval_table("all", "Evaluation AUROC [95% CI]")
     md += eval_table("enacted", "Enacted-only AUROC [95% CI]",
@@ -550,18 +581,23 @@ def main(argv=None):
     p.add_argument("--allow-unverified", action="store_true",
                    help="go on although the scores' verify.json is missing/failed/stale or their probes_sha256 does not"
                         " match the probes given (recorded in the report)")
+    p.add_argument("--only-probes", help="comma-separated probe names: the only candidates (the others are scored "
+                   "but left out, e.g. to select within one probe set of a combined scoring run)")
     p.add_argument("--quiet", action="store_true")
     args = p.parse_args(argv)
     log = (lambda *a: None) if args.quiet else (lambda *a: print(*a, flush=True))
     args.out.mkdir(parents=True, exist_ok=True)
 
     data = Data(args.render, args.scores, args.probes_meta, args.split, args.allow_partial, args.subset,
-                args.keep_unfaithful, args.allow_unverified)
+                args.keep_unfaithful, args.allow_unverified,
+                None if args.only_probes is None else [p for p in args.only_probes.split(",") if p])
     grid = selection_grid(data, args.max_gb, log)
-    shape = grid["swebench"].shape
+    shape = grid[data.select_benchmarks[0]].shape
 
     cands, roles, selection = {}, {}, {}
-    for b in SELECT_BENCHMARKS:
+    # the probes that may be candidates (--only-probes masks the others): counts in the report cover these only
+    allowed = [i for i, p in enumerate(data.probes) if not data.only_probes or p in data.only_probes]
+    for b in data.select_benchmarks:
         g = grid[b]
         picks = {f"{b}_selected": best(g),
                  f"{b}_primary": best(g, family_mask(shape, *PRIMARY)),
@@ -570,7 +606,7 @@ def main(argv=None):
             if idx is None:
                 continue
             c = data.candidate(idx)
-            c["selection_auroc"] = {bb: float(grid[bb][idx]) for bb in SELECT_BENCHMARKS}
+            c["selection_auroc"] = {bb: float(grid[bb][idx]) for bb in data.select_benchmarks}
             cands[name] = c
         fams = {}
         for s in SIMS:
@@ -589,7 +625,7 @@ def main(argv=None):
             "best_by_layer": row_max(g.reshape(shape[0], -1)).tolist(),
             "best_by_layer_primary": row_max(g[:, :, :, SIMS.index(PRIMARY[0]), AGGS.index(PRIMARY[1]),
                                                TOKENS.index(PRIMARY[2])].reshape(shape[0], -1)).tolist(),
-            "excluded_candidates": int((~np.isfinite(g)).sum()),
+            "excluded_candidates": int((~np.isfinite(g[:, allowed])).sum()),
             "top": [data.candidate(np.unravel_index(i, shape)) | {"auroc": float(flat[i])} for i in top]}
     for name in cands:
         b, kind = name.split("_")
@@ -599,27 +635,29 @@ def main(argv=None):
     with open(args.out / "selection_top.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["benchmark", "rank", "probe", "part", "layer", "sim", "agg", "tokens", "auroc", "n_pos", "n_neg"])
-        for b in SELECT_BENCHMARKS:
+        for b in data.select_benchmarks:
             for rank, c in enumerate(selection[b]["top"], 1):
                 w.writerow([b, rank, c["probe"], c["part"], c["layer"], c["sim"], c["agg"], c["tokens"],
                             f"{c['auroc']:.6f}", selection[b]["n_pos"], selection[b]["n_neg"]])
 
     evaluation = evaluate(data, cands, args.n_boot, args.seed, log)
     cnt = {}
-    for b in SELECT_BENCHMARKS:
+    for b in data.select_benchmarks:
         cnt[f"{SET_NAMES[b]} selection"] = counts(data, data.rows(b, "selection", labeled=False))
     for name, (bench, role) in EVAL_SETS.items():
         cnt[f"{SET_NAMES[name]} evaluation"] = counts(data, data.rows(bench, role, labeled=False))
     rep = {"inputs": data.paths, "sha256": data.sha, "scores_meta": data.scores_meta, "provenance": data.provenance,
            "config": {"probes": data.probes, "parts": data.parts, "layers": data.layers, "sims": SIMS, "aggs": AGGS,
-                      "tokens": TOKENS, "primary": PRIMARY, "n_candidates": int(np.prod(shape)),
+                      "tokens": TOKENS, "primary": PRIMARY,
+                      "n_candidates": int(np.prod(shape)) // len(data.probes) * len(allowed),
+                      "only_probes": data.only_probes,
                       "n_boot": args.n_boot, "seed": args.seed,
                       "tie_break": "first in grid order (layer, probe, part, sim, agg, tokens)"},
            "unscored_passages": data.n_unscored, "subset": bool(args.subset),
            "unfaithful": {"kept": bool(args.keep_unfaithful), "n": int(data.unfaithful.sum()),
                           "by_set": {k: int((data.unfaithful & (data.benchmark == b) & (data.role == r)).sum())
                                      for k, (b, r) in [(f"{SET_NAMES[b]} selection", (b, "selection"))
-                                                       for b in SELECT_BENCHMARKS]
+                                                       for b in data.select_benchmarks]
                                      + [(f"{SET_NAMES[n]} evaluation", br) for n, br in EVAL_SETS.items()]},
                           "passages": data.unfaithful_list},
            "degenerate_vectors": data.degenerate_list,

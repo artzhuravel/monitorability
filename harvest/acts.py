@@ -1,7 +1,8 @@
 """Read harvested activations (the Acts class), and check them after extraction with
 `python acts.py check --plan plan --acts acts`. Each side of a pair has four parts: region (first
 differing token through the 6 closing tokens), close, body (region without close) and check (the
-last token both tool calls share).
+last token both tool calls share); plans made with plan.py --tail add tail (the last tokens both
+sides share, through the closing span).
 """
 
 import argparse
@@ -29,6 +30,7 @@ class Acts:
             "close": range(start, hi),
             "body": range(lo, start),
             "check": [side["check"]],
+            "tail": range(*side["tail"]) if "tail" in side else [],
         }[part]
         return self.rows_at(side["trace"], wanted)
 
