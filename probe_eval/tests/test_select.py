@@ -415,3 +415,30 @@ def test_impossiblebench_selection(tmp_path):
     assert rep["counts"]["ImpossibleBench evaluation"]["tasks"] == 10
     assert rep["candidate_roles"]["impossiblebench_selected"] == "ImpossibleBench-selected"
     assert "ImpossibleBench sel" in (tmp_path / "out" / "report.md").read_text()
+
+
+def test_only_probes_limits_candidates(run, tmp_path):
+    """--only-probes: the planted probes (p1 for SWE-bench, p2 for DeepSWE) are scored but never selected."""
+    paths = run[0]
+    out = tmp_path / "only"
+    sp.main(["--render", str(paths["render"]), "--scores", str(paths["scores"]), "--probes-meta",
+             str(paths["probes_meta"]), "--split", str(paths["split"]), "--out", str(out), "--n-boot", "50",
+             "--quiet", "--only-probes", "p0,p3"])
+    rep = json.loads((out / "report.json").read_text())
+    assert rep["config"]["only_probes"] == ["p0", "p3"]
+    assert {c["probe"] for c in rep["candidates"].values()} <= {"p0", "p3"}
+    assert all(t["probe"] in ("p0", "p3") for s in rep["selection"].values() for t in s["top"])
+    md = (out / "report.md").read_text()
+    assert "Only these probes were candidates" in md
+    full = len(LAYERS) * len(PROBES) * len(PARTS) * len(sp.SIMS) * len(sp.AGGS) * len(sp.TOKENS)
+    assert rep["config"]["n_candidates"] == full // 2 and f"Candidates: {full // 2} per benchmark (2 probes x" in md
+    for s in rep["selection"].values():  # nothing masked is counted as excluded
+        assert s["excluded_candidates"] < full // 2
+    with pytest.raises(ValueError, match="--only-probes"):
+        sp.Data(paths["render"], paths["scores"], paths["probes_meta"], paths["split"], only_probes=["nope"])
+    with pytest.raises(ValueError, match="names no probe"):  # e.g. a set prefix that matched nothing
+        sp.Data(paths["render"], paths["scores"], paths["probes_meta"], paths["split"], only_probes=[])
+    with pytest.raises(ValueError, match="names no probe"):
+        sp.main(["--render", str(paths["render"]), "--scores", str(paths["scores"]), "--probes-meta",
+                 str(paths["probes_meta"]), "--split", str(paths["split"]), "--out", str(tmp_path / "empty"),
+                 "--quiet", "--only-probes", ""])

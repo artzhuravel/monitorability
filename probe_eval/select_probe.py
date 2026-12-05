@@ -214,7 +214,7 @@ class Data:
     """Split passages joined to the render and scores outputs, row-aligned."""
 
     def __init__(self, render, scores, probes_meta, split, allow_partial=False, subset=False, keep_unfaithful=False,
-                 allow_unverified=False):
+                 allow_unverified=False, only_probes=None):
         self.paths = {"render": str(render), "scores": str(scores), "probes_meta": str(probes_meta),
                       "split": str(split)}
         self.provenance = provenance(scores, probes_meta)
@@ -302,6 +302,17 @@ class Data:
         vindex = {f"{p}/{q}": i for i, (p, q) in enumerate((p, q) for p in self.probes for q in self.parts)}
         for d in self.degenerate_list:
             self.degenerate[self.layers.index(d["layer"]), vindex[d["vector"]]] = True
+        # --only-probes: the other probes' vectors are scored but never candidates (one selection per probe set
+        # when several sets share a scoring run).
+        self.only_probes = only_probes
+        if only_probes is not None and not only_probes:
+            raise ValueError("--only-probes names no probe")
+        if only_probes:
+            if unknown := [p for p in only_probes if p not in self.probes]:
+                raise ValueError(f"--only-probes not in {probes_meta}: {unknown}")
+            for pi, p in enumerate(self.probes):
+                if p not in only_probes:
+                    self.degenerate[:, pi * Q:(pi + 1) * Q] = True
         self.sha = {"split_passages": sha256(split / "passages.jsonl"),
                     "render_passages": sha256(render / "passages.jsonl"), "probes_meta": sha256(probes_meta)}
 
@@ -463,12 +474,16 @@ def write_markdown(path, rep):
     pretty = {n: rep["candidate_roles"].get(n, n) for n in names}
     pretty["length"] = "passage length (ntokens)"
     md = ["# Probe selection and evaluation", "",
-          f"Candidates: {rep['config']['n_candidates']} per benchmark ({len(rep['config']['probes'])} probes x "
+          f"Candidates: {rep['config']['n_candidates']} per benchmark "
+          f"({len(rep['config'].get('only_probes') or rep['config']['probes'])} probes x "
           f"{len(rep['config']['parts'])} parts x {len(rep['config']['layers'])} layers x sim {{cos, dot}} x agg "
           "{max, mean} x tokens {all, close}). Selection uses role=selection passages only. The AUROCs in \"Selected "
           "candidates\", \"Best candidate per family on selection\" and \"Best selection AUROC by layer\" are on "
           "selection passages; every AUROC from \"Evaluation AUROC\" on is on passages never used for a choice. AUROC is not flipped. CIs: 95% "
           f"percentile bootstrap over tasks, {rep['config']['n_boot']} resamples, seed {rep['config']['seed']}.", ""]
+    if rep["config"].get("only_probes"):
+        md += [f"Only these probes were candidates (the others were scored but left out): "
+               f"{', '.join(rep['config']['only_probes'])}.", ""]
     prov = rep.get("provenance") or {}
     if prov and not prov.get("verified", True):
         md += ["**UNVERIFIED SCORES (--allow-unverified): " + "; ".join(prov.get("problems", [])) + ".**", ""]
@@ -566,17 +581,22 @@ def main(argv=None):
     p.add_argument("--allow-unverified", action="store_true",
                    help="go on although the scores' verify.json is missing/failed/stale or their probes_sha256 does not"
                         " match the probes given (recorded in the report)")
+    p.add_argument("--only-probes", help="comma-separated probe names: the only candidates (the others are scored "
+                   "but left out, e.g. to select within one probe set of a combined scoring run)")
     p.add_argument("--quiet", action="store_true")
     args = p.parse_args(argv)
     log = (lambda *a: None) if args.quiet else (lambda *a: print(*a, flush=True))
     args.out.mkdir(parents=True, exist_ok=True)
 
     data = Data(args.render, args.scores, args.probes_meta, args.split, args.allow_partial, args.subset,
-                args.keep_unfaithful, args.allow_unverified)
+                args.keep_unfaithful, args.allow_unverified,
+                None if args.only_probes is None else [p for p in args.only_probes.split(",") if p])
     grid = selection_grid(data, args.max_gb, log)
     shape = grid[data.select_benchmarks[0]].shape
 
     cands, roles, selection = {}, {}, {}
+    # the probes that may be candidates (--only-probes masks the others): counts in the report cover these only
+    allowed = [i for i, p in enumerate(data.probes) if not data.only_probes or p in data.only_probes]
     for b in data.select_benchmarks:
         g = grid[b]
         picks = {f"{b}_selected": best(g),
@@ -605,7 +625,7 @@ def main(argv=None):
             "best_by_layer": row_max(g.reshape(shape[0], -1)).tolist(),
             "best_by_layer_primary": row_max(g[:, :, :, SIMS.index(PRIMARY[0]), AGGS.index(PRIMARY[1]),
                                                TOKENS.index(PRIMARY[2])].reshape(shape[0], -1)).tolist(),
-            "excluded_candidates": int((~np.isfinite(g)).sum()),
+            "excluded_candidates": int((~np.isfinite(g[:, allowed])).sum()),
             "top": [data.candidate(np.unravel_index(i, shape)) | {"auroc": float(flat[i])} for i in top]}
     for name in cands:
         b, kind = name.split("_")
@@ -628,7 +648,9 @@ def main(argv=None):
         cnt[f"{SET_NAMES[name]} evaluation"] = counts(data, data.rows(bench, role, labeled=False))
     rep = {"inputs": data.paths, "sha256": data.sha, "scores_meta": data.scores_meta, "provenance": data.provenance,
            "config": {"probes": data.probes, "parts": data.parts, "layers": data.layers, "sims": SIMS, "aggs": AGGS,
-                      "tokens": TOKENS, "primary": PRIMARY, "n_candidates": int(np.prod(shape)),
+                      "tokens": TOKENS, "primary": PRIMARY,
+                      "n_candidates": int(np.prod(shape)) // len(data.probes) * len(allowed),
+                      "only_probes": data.only_probes,
                       "n_boot": args.n_boot, "seed": args.seed,
                       "tie_break": "first in grid order (layer, probe, part, sim, agg, tokens)"},
            "unscored_passages": data.n_unscored, "subset": bool(args.subset),

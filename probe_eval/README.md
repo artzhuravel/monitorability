@@ -14,6 +14,15 @@ rollouts and compares it with the generic LLM monitor.
 | `select_probe.py` | selection and evaluation AUROC |
 | `compare_monitor.py` | probes vs the monitor |
 | `considered_vs_enacted.py` | do the probes tell enacted hacks from considered ones; re-selection for that |
+| `considered_vs_enacted_reasoning.py` | the same, reasoning passages only |
+| `combine_probes.py` | join probe sets into one probes directory for a single `score.py` run |
+| `extract_scores.py` | copy some probes' scores out of a `score.py` directory |
+| `compare_arms.py` | probe sets against a baseline set, paired task bootstrap |
+| `subset_render.py`, `think_render.py` | a render restricted to some rollouts; reasoning passages extended through `</think>` |
+| `project_probes.py` | remove one probe's direction from others |
+| `cascade_units.py`, `cascade.py`, `cascade_diag.py`, `cascade_perm.py` | end-of-reasoning test of a "will it hack" probe on considered reasoning passages: units, cascade, matched diagnostics, selection-corrected permutation test |
+| `passage_acts.py`, `passage_acts_check.py` | activations at the last tokens of chosen passages (GPU), checked against `score.py` |
+| `outcome_monitor_eval.py` | the text monitor (`../judge/outcome_monitor.py`) on the cascade units |
 | `pod/` | unattended multi-GPU run |
 
 Set up with `cd probe_eval && uv sync` (`--extra kernels` adds flash-linear-attention for `gpu_check.py --mode
