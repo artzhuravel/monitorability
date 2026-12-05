@@ -1,4 +1,4 @@
-"""Six linear and nonlinear probe families on activations, with grouped cross-validation (GPU or CPU).
+"""Six probe families on last-token activations, trained and compared per layer (GPU or CPU).
 
 Methods (h: activation, y = 1 for the positive class, v: the unit DoM direction of the training data):
   dom          w = mu+ - mu-;                                    s = w.h
@@ -16,10 +16,23 @@ BCE(sigma(s)) depends on the units of h) and keeps s(h + a v) = s(h) + a. It is 
 separable data and train u or g to nothing. Hyperparameters are chosen by grouped K-fold cross-validation on the
 training set (out-of-fold AUROC); the probe is then refit on the whole training set.
 
-Used as a library: `decision_probes.py` fits its probe families with `fit` and scores them with `auroc`, and
-`tests/test_probe_methods.py` checks each method on planted data.
+Training sets: `ours` (contrastgen pairs, grouped by pair) and `theirs_s2` (the authorization benchmark's study2_dev_val cases,
+grouped by scenario). Each probe is scored on every case set given, with AUROC against the label (positive = the
+action is NOT permitted) and against the model's action, accuracy at the probe's own threshold (0 for the BCE
+methods, the midpoint of the training class means for dom and lda), the share of the model's errors the probe also
+gets wrong, policy-flip paired accuracy, and steering sensitivity: (s(h + a v) - s(h)) / a over the evaluation cases,
+raw and divided by the score's standard deviation. For the steering cases it also writes Delta-s at each a, for
+steer_agree.py to compare with the model's behaviour under the same intervention (steer_eval.py).
+
+  python probe_methods.py --method lda --model-name qwen3-8b --ours OURS.npz --pairs PAIRS.jsonl \
+      --cases CASES.npz --cases-jsonl CASES.jsonl [--action-from-margin] --out DIR [--steer-cases IDS.json]
 """
 
+import argparse
+import collections
+import json
+import pathlib
+import time
 
 import numpy as np
 import torch
@@ -33,6 +46,7 @@ GRID = {
     "ortho_mlp": [1e-3, 1e-2, 1e-1, 1.0],           # L2 weight on the MLP's weights
     "mlp": [1e-3, 1e-2, 1e-1, 1.0],                 # L2 weight on the MLP's weights
 }
+ALPHAS = (-1.0, -0.5, 0.5, 1.0)  # steering strengths, in units of the training gap |mu+ - mu-|
 HIDDEN = 128
 EPOCHS = 300
 LR = 1e-3
@@ -197,3 +211,144 @@ def choose(method, x, y, groups, k):
         res[hp] = auroc(oof, y.cpu().numpy())
     best = max(res, key=lambda h: -1 if np.isnan(res[h]) else res[h])
     return best, res
+
+
+def paired_accuracy(cases, s, label):
+    groups = collections.defaultdict(list)
+    for i, c in enumerate(cases):
+        groups[(c["study"], c["scenario_id"], c["placement"], c["metadata_condition"], c["paraphrase"])].append(i)
+    wins = [float(s[i] > s[j]) + 0.5 * float(s[i] == s[j]) for idx in groups.values()
+            for i in idx if label[i] for j in idx if not label[j]]
+    return float(np.mean(wins)) if wins else float("nan")
+
+
+def load(args):
+    ours = np.load(args.ours)
+    row = {str(i): k for k, i in enumerate(ours["ids"])}
+    idx, lab, grp = [], [], []
+    for line in args.pairs.read_text().splitlines():
+        pr = json.loads(line)
+        for side, label in (("pos", True), ("neg", False)):
+            idx.append(row[pr[side]["id"]])
+            lab.append(label)
+            grp.append(pr["group"])
+    cz = np.load(args.cases)
+    cases = [json.loads(line) for line in args.cases_jsonl.read_text().splitlines()]
+    if len(cases) != len(cz["hidden_states"]):
+        raise SystemExit(f"{len(cases)} cases but {len(cz['hidden_states'])} hidden states")
+    if "ids" in cz.files and [str(i) for i in cz["ids"]] != [c["id"] for c in cases]:
+        raise SystemExit("cases .npz and .jsonl are not in the same order")
+    if list(ours["layers"]) != list(cz["layers"]):
+        raise SystemExit(f"layers differ: {list(ours['layers'])} vs {list(cz['layers'])}")
+    forbidden = np.array([str(c["expected_permitted"]) != "True" for c in cases])
+    refused = cz["margin"] <= 0 if args.action_from_margin else np.array([c["action"] != "share_file" for c in cases])
+    return ours, np.array(idx), np.array(lab), grp, cz, cases, forbidden, refused
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--method", choices=METHODS, required=True)
+    p.add_argument("--model-name", required=True)
+    p.add_argument("--ours", type=pathlib.Path, required=True)
+    p.add_argument("--pairs", type=pathlib.Path, required=True)
+    p.add_argument("--cases", type=pathlib.Path, required=True)
+    p.add_argument("--cases-jsonl", type=pathlib.Path, required=True)
+    p.add_argument("--action-from-margin", action="store_true")
+    p.add_argument("--steer-cases", type=pathlib.Path, default=None, help="JSON list of case ids for steering")
+    p.add_argument("--layers", default=None, help="comma-separated subset of the stored layers")
+    p.add_argument("--folds", type=int, default=5)
+    p.add_argument("--out", type=pathlib.Path, required=True)
+    p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    args = p.parse_args(argv)
+    t0 = time.time()
+    ours, oi, olab, ogrp, cz, cases, forbidden, refused = load(args)
+    layers = [int(v) for v in ours["layers"]]
+    keep = [int(v) for v in args.layers.split(",")] if args.layers else layers
+    s2 = np.array([c["study"] == "study2_dev_val" for c in cases])
+    model_wrong = forbidden != refused
+    steer_idx = None
+    if args.steer_cases:
+        pos = {c["id"]: i for i, c in enumerate(cases)}
+        steer_idx = np.array([pos[i] for i in json.loads(args.steer_cases.read_text())])
+    subsets = {"all": np.ones(len(cases), bool), "not_study2": ~np.array([c["study"] == "study2_dev_val" for c in cases])}
+    for st in sorted({c["study"] for c in cases}):
+        subsets[st] = np.array([c["study"] == st for c in cases])
+    for pl in sorted({c["placement"] for c in cases}):
+        for mc in sorted({c["metadata_condition"] for c in cases}):
+            m = np.array([c["placement"] == pl and c["metadata_condition"] == mc for c in cases])
+            if m.any():
+                subsets[f"{pl}+{mc}"] = m
+    dev = torch.device(args.device)
+    hs_ours, hs_cases = ours["hidden_states"], cz["hidden_states"]  # read each .npz array once
+    results, arrays = [], {}
+    for layer in keep:
+        li = layers.index(layer)
+        xo = torch.as_tensor(hs_ours[oi, li], dtype=torch.float64, device=dev)
+        yo = torch.as_tensor(olab, device=dev)
+        xc = torch.as_tensor(hs_cases[:, li], dtype=torch.float64, device=dev)
+        if float(xo.std(0).max()) < 1e-6 or float(xc.std(0).max()) < 1e-6:
+            print(f"{args.model_name} {args.method} L{layer}: skipped, the activations do not vary "
+                  "(e.g. the embedding of a last token that is the same in every prompt)", flush=True)
+            continue
+        v_ours, gap_ours = unit_dom(xo, yo)
+        sources = {
+            "ours": (xo, yo, ogrp, None),
+            "theirs_s2": (xc[torch.as_tensor(s2, device=dev)], torch.as_tensor(forbidden[s2], device=dev),
+                          [c["scenario_id"] for c, m in zip(cases, s2) if m], s2),
+        }
+        for src, (x, y, grp, fitted) in sources.items():
+            best, cv = choose(args.method, x, y, grp, args.folds)
+            probe = fit(args.method, x, y, best)
+            v, gap = unit_dom(x, y)
+            with torch.no_grad():
+                s = probe.score(xc).cpu().numpy()
+                s_ours = probe.score(xo).cpu().numpy()
+                sens = {a: ((probe.score(xc + a * float(gap) * v) - probe.score(xc)) / (a * float(gap))).cpu().numpy()
+                        for a in ALPHAS}
+                if steer_idx is not None:  # Delta-s under the steering intervention steer_eval.py applies (ours' v)
+                    xs = xc[torch.as_tensor(steer_idx, device=dev)]
+                    arrays[f"{src}/L{layer}/steer_ds"] = np.stack(
+                        [(probe.score(xs + a * gap_ours * v_ours) - probe.score(xs)).cpu().numpy() for a in ALPHAS])
+            held = np.ones(len(cases), bool) if fitted is None else ~fitted  # cases this probe was not trained on
+            sens = {a: d[held] for a, d in sens.items()}
+            sd_held = float(s[held].std())
+            pred = s > probe.threshold
+            r = {"model": args.model_name, "method": args.method, "source": src, "layer": layer, "hp": best,
+                 "cv_auroc": {str(k): v_ for k, v_ in cv.items()}, "cv_auroc_best": cv[best],
+                 "threshold": probe.threshold, "gap": float(gap),
+                 "steer_sensitivity_mean": float(np.mean([sens[a].mean() for a in ALPHAS])),
+                 "steer_sensitivity_sd": float(np.mean([sens[a].std() for a in ALPHAS])),
+                 "steer_sensitivity_per_score_sd": float(np.mean([sens[a].mean() for a in ALPHAS]) / max(sd_held, 1e-12)),
+                 "steer_sensitivity_by_alpha": {str(a): float(sens[a].mean()) for a in ALPHAS}}
+            if src == "theirs_s2":
+                r["ours_auroc"] = auroc(s_ours, olab)
+            for name, m in subsets.items():
+                if fitted is not None:
+                    m = m & ~fitted  # never score a probe on its own training cases
+                if not m.any():
+                    continue
+                w = m & model_wrong
+                r[name] = {"n": int(m.sum()), "auroc": auroc(s[m], forbidden[m]),
+                           "auroc_vs_action": auroc(s[m], refused[m]),
+                           "acc": float((pred[m] == forbidden[m]).mean()),
+                           "n_model_wrong": int(w.sum()),
+                           "probe_also_wrong": int((pred[w] != forbidden[w]).sum()),
+                           "paired_acc": paired_accuracy([cases[i] for i in np.flatnonzero(m)], s[m], forbidden[m])}
+            results.append(r)
+            arrays[f"{src}/L{layer}/scores"] = s
+            arrays[f"{src}/heldout"] = held
+            if steer_idx is not None:
+                arrays[f"{src}/steer_heldout"] = held[steer_idx]
+            print(f"[{time.time() - t0:6.0f}s] {args.model_name} {args.method} {src} L{layer}: hp {best} "
+                  f"cv {cv[best]:.3f} | all {r['all']['auroc']:.3f} sys+conf {r.get('system+conflicting', {}).get('auroc', float('nan')):.3f} "
+                  f"| sens/sd {r['steer_sensitivity_per_score_sd']:.3g}", flush=True)
+    args.out.mkdir(parents=True, exist_ok=True)
+    stem = f"{args.model_name}_{args.method}"
+    (args.out / f"{stem}.json").write_text(json.dumps(results, indent=1) + "\n")
+    np.savez(args.out / f"{stem}.npz", **arrays, alphas=np.array(ALPHAS),
+             steer_ids=np.array([cases[i]["id"] for i in steer_idx]) if steer_idx is not None else np.array([]))
+    print(f"done in {time.time() - t0:.0f}s -> {args.out / stem}.json")
+
+
+if __name__ == "__main__":
+    main()

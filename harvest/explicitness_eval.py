@@ -1,6 +1,6 @@
 """Validation AUROC of the reasoned_enacted probes split by the pair's explicitness (implicit / explicit), at every
 layer, on plan-re's examples; also counts all-zero activation rows (a stale-page check). Run from harvest/."""
-import collections, csv, json, pathlib, sys, time
+import csv, json, pathlib, sys, time
 import numpy as np, torch
 import train
 from acts import Acts

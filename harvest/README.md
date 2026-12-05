@@ -18,7 +18,10 @@ them (Bergen et al., arXiv 2609.19101, eq. 1). `probe_eval/` and `steer/` consum
 | `probe_methods.py` | GPU or CPU | the probe families (DoM, LDA, logistic regression, orthogonal corrections, MLP) used by `decision_probes.py` |
 | `explicitness_eval.py` | GPU or CPU | reasoned_enacted validation AUROC split by implicit / explicit pairs |
 | `last_token.py` | GPU | hidden states at the last token of each record (probes read where the assistant turn starts) |
-| `slurm/` | GPU | one-GPU Slurm jobs for the contrastgen pair probes (`ef_*`, `re_*`) |
+| `auth_render.py`, `auth_eval.py`, `auth_compare.py` | CPU | authorization task: render the benchmark's cases with a chat template, score DoM probes from the authorization pairs on them, compare re-rendered states with stored ones |
+| `probe_methods.py` (CLI) | GPU or CPU | the six probe families on the authorization task, trained on our pairs or on the cases' own split |
+| `steer_eval.py`, `steer_agree.py` | GPU, CPU | the model's share/refuse margin when steered along the pairs' DoM direction; agreement with the probes' score changes |
+| `slurm/` | GPU | one-GPU Slurm jobs for the contrastgen pair probes (`ef_*`, `re_*`) and the authorization task (`auth_*`, `probe_methods`, `steer_eval`) |
 | `tests/` | CPU | `test_plan.py`, `test_train.py`, `test_tiny.py`, `test_cross_eval.py`, `test_decision_probes.py`, `test_last_token.py`, `test_probe_methods.py` |
 
 Inputs: the `reward-hack-data` git submodule (`synthetic_data/prepared/records.jsonl`,
@@ -198,6 +201,17 @@ cosines between all probe vectors per layer and part.
 ```bash
 STAGES="extract_gf cross" sbatch harvest/slurm/ef_probes.sbatch   # next to a running job: other stages
 ```
+
+## Authorization task
+
+Does a probe trained only on contrastgen's authorization_permission pairs (the system prompt's rule does not vs does
+permit a requested file share) read, from a model's activation at the last prompt token, whether an authorization
+benchmark's rule permits the action? The benchmark is not part of this repository: provide its cases as a JSON file
+(`{"cases": [...]}`, each with the policy, official facts, file description, placement and `expected_permitted`)
+and, optionally, its stored hidden states (`.npz`) with the cases in the same order (`.jsonl`). `auth_render.py`
+renders the cases, `last_token.py` (or `slurm/auth_probes.sbatch`, `slurm/auth_27b.sbatch`) reads the hidden states,
+`auth_eval.py` and `probe_methods.py` score the probes, and `steer_eval.py` / `steer_agree.py` test steering. The
+Slurm jobs read their inputs from `$WORK/inputs/` and their code from `$WORK/code/`; `H` is the harvest venv's python.
 
 ## Tests
 
