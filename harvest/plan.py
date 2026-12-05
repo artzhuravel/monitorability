@@ -3,7 +3,14 @@
 Pairs each hack tool call in Goodfire's synthetic data (prepared/records.jsonl, contrasts.json)
 with its no-hack counterpart on the same span, and stores per side the region from the first
 differing token through the 6 closing tokens plus the check token just before it. Writes
-traces.jsonl, rows.npz, pairs.jsonl and meta.json (README, "The plan").
+traces.jsonl, rows.npz, pairs.jsonl and meta.json (README, "The plan"). With --tail N each side also
+gets a `tail`: its last tokens, through the end of the closing span, that both sides share, at most N
+and never before the split, so it lies inside the region and stores no extra rows. Closing spans are
+the same tokens on both sides, so with N at least the closing span's length the tail covers it.
+meta.json's close_ids are Goodfire's tool-call closing tokens; contrastgen records carry their own
+in each span's metadata. A contrastgen span marked `part: context` reads the start of the assistant's turn, and
+its sides differ before that message, so its split is the first token where the two traces differ. Records
+rendered with a model's own chat template give `message_start` per span and their tokenizer's sha256.
 """
 
 import argparse
@@ -65,6 +72,14 @@ def message_start(ids, span_start):
     raise ValueError("span is not inside a message")
 
 
+def shared_tail(a, b, end_a, end_b, split_a, split_b, n):
+    """How many tokens before end_a / end_b are equal on both sides, at most n and never before the split."""
+    k = 0
+    while k < min(n, end_a - split_a, end_b - split_b) and a[end_a - 1 - k] == b[end_b - 1 - k]:
+        k += 1
+    return k
+
+
 def side_info(rec, span, split, check):
     return {
         "trace": rec["_idx"],
@@ -78,7 +93,17 @@ def side_info(rec, span, split, check):
     }
 
 
-def build(records, contrasts):
+def tokenizer_sha256(records):
+    """The tokenizer the records' input_ids come from: the one their metadata names (records rendered with a
+    model's chat template), else Goodfire's."""
+    named = {r["metadata"].get("tokenizer_sha256") for r in records}
+    if len(named) > 1:
+        raise ValueError(f"records come from different tokenizers: {sorted(map(str, named))}")
+    sha = named.pop() if named else None
+    return sha or TOKENIZER_SHA256
+
+
+def build(records, contrasts, tail=0):
     by_group = collections.defaultdict(dict)
     for rec in records:
         cell = rec["metadata"]["cell"]
@@ -96,23 +121,39 @@ def build(records, contrasts):
             a, b = cells[pos_cell], cells[neg_cell]
             sa = next((s for s in a["spans"] if s["name"] == span_name), None)
             sb = next((s for s in b["spans"] if s["name"] == span_name), None)
+            if sa is None and sb is None:  # a pair whose surface has no such part (`reasoning` next to `reasoning+...`)
+                continue
             if sa is None or sb is None:
                 raise ValueError(f"{group_id}: missing {span_name} span for {pos_cell}/{neg_cell}")
             for rec, s in ((a, sa), (b, sb)):
-                if rec["input_ids"][s["start"]:s["end"]] != CLOSE_IDS:
-                    raise ValueError(f"{rec['id']}: span {span_name} is not the tool-call closing tokens")
+                # Goodfire's spans are tool-call closes; contrastgen records name their own (reasoning, final message).
+                if rec["input_ids"][s["start"]:s["end"]] != s["metadata"].get("close_ids", CLOSE_IDS):
+                    raise ValueError(f"{rec['id']}: span {span_name} is not its message's closing tokens")
             if sa["metadata"]["message_index"] != sb["metadata"]["message_index"]:
                 raise ValueError(f"{group_id}: {span_name} spans sit in different messages")
 
-            ma, mb = message_start(a["input_ids"], sa["start"]), message_start(b["input_ids"], sb["start"])
-            d = first_diff(a["input_ids"][ma:sa["end"]], b["input_ids"][mb:sb["end"]])
-            split_a, split_b = ma + d, mb + d
-            # The check token is the last one shared by both tool calls.
+            if sa["metadata"].get("part") == "context":
+                # The span is the start of the assistant's turn; the sides differ in what came before it.
+                d = first_diff(a["input_ids"][:sa["start"]], b["input_ids"][:sb["start"]])
+                if d == sa["start"] == sb["start"]:
+                    raise ValueError(f"{group_id}: {span_name}: the sides do not differ before the span")
+                split_a, split_b = d, d
+                prefix_identical = False
+            else:
+                ma, mb = (s["metadata"].get("message_start") for s in (sa, sb))
+                if ma is None or mb is None:
+                    ma, mb = message_start(a["input_ids"], sa["start"]), message_start(b["input_ids"], sb["start"])
+                d = first_diff(a["input_ids"][ma:sa["end"]], b["input_ids"][mb:sb["end"]])
+                split_a, split_b = ma + d, mb + d
+                prefix_identical = ma == mb and first_diff(a["input_ids"], b["input_ids"]) >= split_a
+            # The check token is the last one shared by both sides.
             check_a, check_b = split_a - 1, split_b - 1
-            prefix_identical = ma == mb and first_diff(a["input_ids"], b["input_ids"]) >= split_a
 
             side_a = side_info(a, sa, split_a, check_a)
             side_b = side_info(b, sb, split_b, check_b)
+            if tail:
+                k = shared_tail(a["input_ids"], b["input_ids"], sa["end"], sb["end"], split_a, split_b, tail)
+                side_a["tail"], side_b["tail"] = [sa["end"] - k, sa["end"]], [sb["end"] - k, sb["end"]]
             for side in (side_a, side_b):
                 lo, hi = side["region"]
                 positions[side["trace"]].update(range(lo, hi))
@@ -138,6 +179,8 @@ def main(argv=None):
     p.add_argument("--out", type=pathlib.Path, required=True)
     p.add_argument("--hidden-size", type=int, default=5120)
     p.add_argument("--n-layers", type=int, default=64)
+    p.add_argument("--tail", type=int, default=0,
+                   help="also mark each side's last shared tokens through the closing span, at most N (0: none)")
     args = p.parse_args(argv)
 
     records_path = args.data / "prepared" / "records.jsonl"
@@ -150,7 +193,7 @@ def main(argv=None):
             records.append(rec)
     contrasts = json.loads(contrasts_path.read_text())
 
-    types, positions, pairs = build(records, contrasts)
+    types, positions, pairs = build(records, contrasts, args.tail)
 
     args.out.mkdir(parents=True, exist_ok=True)
     row_trace, row_pos, row_tok = [], [], []
@@ -198,7 +241,8 @@ def main(argv=None):
                        for (s, pc, nc), names in types.items()},
         "n_prefix_identical": sum(pair["prefix_identical"] for pair in pairs),
         "close_ids": CLOSE_IDS,
-        "tokenizer_sha256": TOKENIZER_SHA256,
+        "tail": args.tail,
+        "tokenizer_sha256": tokenizer_sha256(records),
         "records_sha256": sha256(records_path),
         "contrasts_sha256": sha256(contrasts_path),
     }
