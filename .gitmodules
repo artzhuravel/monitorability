@@ -1,0 +1,3 @@
+[submodule "reward-hack-data"]
+	path = reward-hack-data
+	url = https://huggingface.co/datasets/Goodfire/reward-hack-data

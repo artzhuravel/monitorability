@@ -1,0 +1,17 @@
+.DS_Store
+.venv/
+__pycache__/
+*.pyc
+# activations are produced on the GPU pod and are far too large for git
+acts/
+*.npy
+.claude/
+.venv*/
+.pytest_cache/
+# data produced or downloaded by the pipelines lives in ~/data/monitorability, not in git
+steer/data/raw/
+steer/out/
+steer/results/
+# regenerable or local: agent notes, plans of our synthetic pairs
+HANDOVER.md
+harvest/plan-*/
